@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_overview"
+    style="@style/Page">
+
+    <LinearLayout style="@style/PageContent">
+        <FrameLayout
+            android:id="@+id/device"
+            style="@style/Hero">
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitXY"
+                android:importantForAccessibility="no"
+                android:src="@drawable/hero_waves" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:gravity="center_vertical">
+                <LinearLayout
+                    style="@style/HeroText"
+                    android:layout_width="0dp"
+                    android:layout_weight="1.55">
+                    <TextView style="@style/HeroNote" android:text="@string/device_label" />
+                    <TextView
+                        android:id="@+id/device_name"
+                        style="@style/HeroTitle"
+                        android:layout_marginTop="3dp"
+                        android:maxLines="2"
+                        android:ellipsize="end" />
+                    <TextView
+                        android:id="@+id/device_os"
+                        style="@style/HeroNote"
+                        android:layout_marginTop="3dp" />
+                    <TextView style="@style/HeroAction" android:text="@string/device_details" />
+                </LinearLayout>
+                <ImageView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="144dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/art_device" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:baselineAligned="false">
+            <LinearLayout
+                android:id="@+id/battery"
+                style="@style/Metric"
+                android:layout_marginEnd="6dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical">
+                    <TextView
+                        style="@style/Label"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:drawableStart="@drawable/ic_battery"
+                        android:drawableTint="@color/green"
+                        android:drawablePadding="8dp"
+                        android:text="@string/battery" />
+                    <ImageView style="@style/Chevron" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/battery_value"
+                    style="@style/MetricValue" />
+                <ProgressBar
+                    android:id="@+id/battery_bar"
+                    style="@style/Gauge"
+                    android:progressTint="@color/green_bar" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/storage"
+                style="@style/Metric"
+                android:layout_marginStart="6dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical">
+                    <TextView
+                        style="@style/Label"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:drawableStart="@drawable/ic_drive"
+                        android:drawableTint="@color/accent"
+                        android:drawablePadding="8dp"
+                        android:text="@string/storage" />
+                    <ImageView style="@style/Chevron" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/storage_value"
+                    style="@style/MetricValue" />
+                <ProgressBar
+                    android:id="@+id/storage_bar"
+                    style="@style/Gauge"
+                    android:progressTint="@color/primary" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical">
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/system" />
+            <ImageButton
+                android:id="@+id/refresh"
+                style="@style/ActionIcon"
+                android:contentDescription="@string/refresh"
+                android:src="@drawable/ic_refresh" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card">
+            <LinearLayout style="@style/Row">
+                <ImageView
+                    style="@style/RowIcon"
+                    android:background="@drawable/bubble_blue"
+                    android:tint="@color/accent"
+                    android:src="@drawable/ic_language" />
+                <TextView
+                    style="@style/Label"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="12dp"
+                    android:text="@string/language" />
+                <TextView
+                    android:id="@+id/language"
+                    style="@style/Body"
+                    android:maxWidth="132dp" />
+            </LinearLayout>
+            <View style="@style/Divider" />
+            <LinearLayout style="@style/Row">
+                <ImageView
+                    style="@style/RowIcon"
+                    android:background="@drawable/bubble_sky"
+                    android:tint="@color/sky"
+                    android:src="@drawable/ic_cloud" />
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/Label" android:text="@string/google" />
+                    <TextView android:id="@+id/google_status" style="@style/Note" />
+                </LinearLayout>
+            </LinearLayout>
+            <View style="@style/Divider" />
+            <LinearLayout
+                android:id="@+id/notifications_link"
+                style="@style/Row"
+                android:background="?android:attr/selectableItemBackground">
+                <ImageView
+                    style="@style/RowIcon"
+                    android:background="@drawable/bubble_green"
+                    android:tint="@color/green"
+                    android:src="@drawable/ic_shield" />
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/Label" android:text="@string/protection" />
+                    <TextView android:id="@+id/target_count" style="@style/Note" />
+                </LinearLayout>
+                <ImageView style="@style/Chevron" />
+            </LinearLayout>
+            <View style="@style/Divider" />
+            <LinearLayout style="@style/Row">
+                <ImageView
+                    style="@style/RowIcon"
+                    android:background="@drawable/bubble_amber"
+                    android:tint="@color/amber"
+                    android:src="@drawable/ic_code" />
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/Label" android:text="@string/dev_label" />
+                    <TextView
+                        android:id="@+id/dev_status"
+                        style="@style/Note"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/dev_checking" />
+                </LinearLayout>
+                <Button
+                    android:id="@+id/dev_off"
+                    style="@style/SmallButton"
+                    android:text="@string/dev_turn_off"
+                    android:contentDescription="@string/dev_description"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

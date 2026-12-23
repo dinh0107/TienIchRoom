@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_setup"
+    style="@style/Page">
+    <LinearLayout style="@style/PageContent">
+        <TextView
+            style="@style/Title"
+            android:layout_marginTop="16dp"
+            android:text="Chuẩn bị thiết bị" />
+        <TextView
+            style="@style/Body"
+            android:layout_marginTop="6dp"
+            android:id="@+id/setup_reason"
+            android:text="@string/dev_checking" />
+        <LinearLayout style="@style/Card"
+            android:layout_marginTop="22dp"
+            android:paddingBottom="16dp">
+            <LinearLayout style="@style/Row">
+                <ImageView
+                    android:id="@+id/setup_dev_icon"
+                    style="@style/RowIcon"
+                    android:background="@drawable/bubble_amber"
+                    android:tint="@color/amber"
+                    android:src="@drawable/ic_code" />
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/Label" android:text="@string/dev_label" />
+                    <TextView android:id="@+id/setup_dev_status"
+                        style="@style/Note"
+                        android:text="@string/dev_checking" />
+                </LinearLayout>
+            </LinearLayout>
+            <TextView android:id="@+id/setup_dev_help" style="@style/Body"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:text="Trong Giới thiệu điện thoại, chạm 7 lần vào Phiên bản OS hoặc Số bản dựng, rồi quay lại đây." />
+            <Button android:id="@+id/setup_dev"
+                style="@style/PrimaryButton"
+                android:layout_marginTop="12dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:text="Mở thông tin điện thoại" />
+        </LinearLayout>
+        <LinearLayout style="@style/Card"
+            android:layout_marginTop="12dp"
+            android:paddingBottom="16dp">
+            <LinearLayout style="@style/Row">
+                <ImageView style="@style/RowIcon" android:src="@drawable/ic_shield" />
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/Label" android:text="Kết nối thiết bị" />
+                    <TextView android:id="@+id/setup_adb_status" style="@style/Note" />
+                </LinearLayout>
+            </LinearLayout>
+            <TextView android:id="@+id/setup_adb_help" style="@style/Body"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone" />
+            <Button android:id="@+id/adb_primary" style="@style/PrimaryButton"
+                android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+                android:text="@string/adb_pair" />
+            <Button android:id="@+id/adb_manual" style="@style/SecondaryButton"
+                android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="10dp"
+                android:text="@string/adb_manual" />
+            <Button android:id="@+id/adb_repair" style="@style/SecondaryButton"
+                android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="10dp"
+                android:text="@string/adb_repair" android:visibility="gone" />
+            <Button android:id="@+id/grant" style="@style/SecondaryButton"
+                android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="10dp"
+                android:visibility="gone" android:text="@string/grant" />
+        </LinearLayout>
+        <Button android:id="@+id/setup_refresh"
+            style="@style/SecondaryButton"
+            android:layout_marginTop="16dp"
+            android:text="Kiểm tra lại" />
+        <Button android:id="@+id/setup_guard_off" style="@style/SecondaryButton"
+            android:layout_marginTop="12dp"
+            android:text="Tắt giữ nền"
+            android:visibility="gone" />
+        <Button android:id="@+id/setup_island_off" style="@style/SecondaryButton"
+            android:layout_marginTop="12dp"
+            android:text="Tắt đảo thông báo"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

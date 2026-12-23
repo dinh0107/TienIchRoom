@@ -1,0 +1,181 @@
+package vn.romfix.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.View;
+import android.widget.Button;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+final class IslandSettings {
+    private final Activity activity;
+    private final BooleanSupplier ready;
+    private final Consumer<String> report;
+    private final ComponentName listener;
+    private final Switch toggle;
+    private final TextView status;
+    private final Button action;
+    private final Runnable connectionChanged = this::render;
+    private boolean resumed;
+    private boolean nativeAccess;
+    private boolean checking;
+    private boolean checked;
+    private boolean requestedFloating;
+    private String awaiting;
+    private boolean active;
+
+    IslandSettings(Activity activity, BooleanSupplier ready, Consumer<String> report) {
+        this.activity = activity;
+        this.ready = ready;
+        this.report = report;
+        listener = new ComponentName(activity, NotifyListener.class);
+        toggle = activity.findViewById(R.id.island);
+        status = activity.findViewById(R.id.island_status);
+        action = activity.findViewById(R.id.island_action);
+        toggle.setOnClickListener(v -> {
+            toggle.setChecked(active);
+            if (active) turnOff();
+            else if (ready.getAsBoolean()) chooseMode();
+        });
+        action.setOnClickListener(v -> {
+            if (!active) turnOff();
+            else if (ready.getAsBoolean() && !NotifyListener.test()) {
+                report.accept("Không hiển thị được đảo. Kiểm tra lại quyền thông báo và cửa sổ nổi.");
+                render();
+            }
+        });
+    }
+
+    void resume() {
+        resumed = true;
+        checked = false;
+        NotifyListener.watch(connectionChanged);
+    }
+
+    void pause() {
+        resumed = false;
+        NotifyListener.unwatch(connectionChanged);
+    }
+
+    void refresh() {
+        if (!resumed) return;
+        if (IslandNotify.supported(activity) && !checked && !checking) {
+            checking = true;
+            new Thread(() -> {
+                boolean access = IslandNotify.hasNativeAccess(activity);
+                activity.runOnUiThread(() -> {
+                    checking = false;
+                    checked = true;
+                    nativeAccess = access;
+                    if (resumed) refresh();
+                });
+            }).start();
+        }
+        if (checking) {
+            toggle.setEnabled(false);
+            status.setText("Đang kiểm tra quyền HyperIsland…");
+            return;
+        }
+        if (awaiting != null) {
+            String step = awaiting;
+            awaiting = null;
+            boolean granted = Settings.ACTION_MANAGE_OVERLAY_PERMISSION.equals(step)
+                    ? Settings.canDrawOverlays(activity) : NotifyListener.hasAccess(activity);
+            if (granted) finishSetup();
+            else report.accept("Chưa cấp quyền. Hãy bật lại công tắc khi bạn sẵn sàng.");
+        }
+        NotifyListener.ensureConnected(activity);
+        render();
+    }
+
+    private void render() {
+        if (!resumed || checking) return;
+        boolean enabled = Repair.islandOn(activity);
+        boolean floating = Repair.floatingIsland(activity);
+        String problem = null;
+        if (!NotifyListener.hasAccess(activity)) problem = "Thiếu quyền đọc thông báo. Bật lại để cấp quyền.";
+        else if (floating && !Settings.canDrawOverlays(activity)) problem = "Thiếu quyền hiển thị trên ứng dụng khác";
+        else if (!floating && (!nativeAccess || !IslandNotify.channelEnabled(activity))) {
+            problem = "Chưa có quyền đảo hệ thống. Bật lại để dùng đảo nổi.";
+        } else if (!NotifyListener.connected()) problem = "Chưa kết nối dịch vụ đọc thông báo";
+        active = enabled && problem == null;
+        toggle.setEnabled(true);
+        toggle.setChecked(active);
+        if (!enabled) status.setText(R.string.island_help);
+        else if (!active) status.setText(problem);
+        else status.setText(floating ? R.string.island_floating_on : R.string.island_native_on);
+        action.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        action.setText(active ? "Thử đảo thông báo" : "Hủy cấu hình đảo");
+    }
+
+    private void chooseMode() {
+        boolean nativeReady = nativeAccess && IslandNotify.channelEnabled(activity);
+        String explanation = nativeReady
+                ? "Nếu đảo hệ thống không hiện, bạn có thể chọn đảo nổi."
+                : "Chưa xác nhận được quyền dùng đảo hệ thống Xiaomi. Bạn có thể dùng đảo nổi.";
+        AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
+                .setTitle("Bật đảo thông báo")
+                .setMessage(explanation + "\n\n" + activity.getString(R.string.island_access))
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton(nativeReady ? "Đảo hệ thống" : "Dùng đảo nổi", (d, w) -> begin(!nativeReady));
+        if (nativeReady) dialog.setNeutralButton("Đảo nổi", (d, w) -> begin(true));
+        dialog.show();
+    }
+
+    private void begin(boolean floating) {
+        requestedFloating = floating;
+        finishSetup();
+    }
+
+    private void finishSetup() {
+        if (!ready.getAsBoolean()) return;
+        if (requestedFloating && !Settings.canDrawOverlays(activity)) {
+            openSettings(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + activity.getPackageName())), Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
+            return;
+        }
+        if (!NotifyListener.hasAccess(activity)) {
+            Intent intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            if (Build.VERSION.SDK_INT >= 30) {
+                intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString());
+            }
+            openSettings(intent, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            return;
+        }
+        Repair.setIsland(activity, true, requestedFloating);
+        if (!GuardService.sync(activity)) report.accept("Android chưa cho phép giữ đảo chạy nền.");
+        refresh();
+    }
+
+    private void openSettings(Intent intent, String fallback) {
+        awaiting = fallback;
+        try {
+            activity.startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            try {
+                activity.startActivity(new Intent(fallback));
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                awaiting = null;
+                report.accept("Không mở được mục này. Hãy cấp quyền trong Cài đặt.");
+            }
+        }
+    }
+
+    void turnOff() {
+        awaiting = null;
+        Repair.setIsland(activity, false, false);
+        GuardService.sync(activity);
+        render();
+        report.accept("Đã tắt đảo thông báo.");
+    }
+}

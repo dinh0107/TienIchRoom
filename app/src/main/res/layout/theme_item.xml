@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Card"
+    android:layout_width="0dp"
+    android:layout_weight="1"
+    android:foreground="?android:attr/selectableItemBackground"
+    android:padding="7dp">
+
+    <ImageView
+        android:id="@+id/cover"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:adjustViewBounds="true"
+        android:background="@drawable/preview_mask"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <TextView
+        android:id="@+id/theme_title"
+        style="@style/Label"
+        android:layout_width="match_parent"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:paddingStart="6dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="6dp"
+        android:drawableEnd="@drawable/ic_chevron"
+        android:drawableTint="@color/tab_idle"
+        android:textSize="14sp" />
+</LinearLayout>

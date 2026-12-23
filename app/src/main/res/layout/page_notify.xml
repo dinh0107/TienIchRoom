@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_notify"
+    style="@style/Page"
+    android:visibility="gone">
+
+    <LinearLayout style="@style/PageContent">
+        <FrameLayout
+            android:id="@+id/notify_header"
+            style="@style/Hero"
+            android:foreground="@null">
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitXY"
+                android:importantForAccessibility="no"
+                android:src="@drawable/hero_waves" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:gravity="center_vertical">
+                <LinearLayout
+                    style="@style/HeroText"
+                    android:layout_width="0dp"
+                    android:layout_weight="1.55">
+                    <TextView style="@style/HeroTitle" android:text="@string/notify" />
+                    <TextView
+                        style="@style/HeroNote"
+                        android:layout_marginTop="5dp"
+                        android:text="@string/notify_help" />
+                    <Button
+                        android:id="@+id/repair"
+                        style="@style/HeroAction"
+                        android:backgroundTint="@null"
+                        android:stateListAnimator="@null"
+                        android:letterSpacing="0"
+                        android:minHeight="46dp"
+                        android:textAllCaps="false"
+                        android:text="@string/repair" />
+                </LinearLayout>
+                <ImageView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="144dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/art_bell" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout style="@style/Card" android:layout_marginTop="14dp">
+            <LinearLayout style="@style/Row">
+                <ImageView
+                    style="@style/RowIcon"
+                    android:background="@drawable/bubble_green"
+                    android:tint="@color/green"
+                    android:src="@drawable/ic_shield" />
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/Label" android:text="@string/guard" />
+                    <TextView android:id="@+id/guard_hint" style="@style/Note" android:text="@string/guard_hint" />
+                </LinearLayout>
+                <Button
+                    android:id="@+id/guard"
+                    style="@style/SmallButton"
+                    android:text="@string/enable"
+                    android:contentDescription="Bật giữ nền" />
+            </LinearLayout>
+            <View style="@style/Divider" />
+            <LinearLayout style="@style/Row">
+                <ImageView
+                    style="@style/RowIcon"
+                    android:background="@drawable/bubble_blue"
+                    android:tint="@color/accent"
+                    android:src="@drawable/ic_island" />
+                <LinearLayout style="@style/RowText">
+                    <TextView style="@style/Label" android:text="@string/island" />
+                    <TextView android:id="@+id/island_status" style="@style/Note"
+                        android:text="@string/island_help" />
+                </LinearLayout>
+                <Switch
+                    android:id="@+id/island"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/island"
+                    android:saveEnabled="false"
+                    android:showText="false" />
+            </LinearLayout>
+            <Button
+                android:id="@+id/island_action"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="15dp"
+                android:layout_marginEnd="15dp"
+                android:layout_marginBottom="14dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/SectionTitle"
+            android:layout_marginTop="21dp"
+            android:text="@string/targets" />
+        <TextView
+            android:id="@+id/target_help"
+            style="@style/Note"
+            android:layout_marginTop="3dp"
+            android:text="@string/remove_help" />
+        <LinearLayout
+            android:id="@+id/targets"
+            style="@style/Card"
+            android:layout_marginTop="12dp"
+            android:padding="8dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical">
+            <TextView
+                style="@style/SectionTitle"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="@string/add_apps" />
+            <ImageButton
+                android:id="@+id/load"
+                style="@style/ActionIcon"
+                android:contentDescription="@string/load_apps"
+                android:src="@drawable/ic_refresh" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Card" android:padding="12dp">
+            <TextView
+                android:id="@+id/available_hint"
+                style="@style/Body"
+                android:padding="4dp"
+                android:text="@string/choose_help" />
+            <LinearLayout
+                android:id="@+id/available"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+            <Button
+                android:id="@+id/add_selected"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="6dp"
+                android:text="@string/add_selected" />
+            <EditText
+                android:id="@+id/pkg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="50dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/field"
+                android:hint="@string/package_hint"
+                android:importantForAutofill="no"
+                android:inputType="textNoSuggestions"
+                android:imeOptions="actionDone"
+                android:singleLine="true"
+                android:padding="14dp"
+                android:textColor="@color/ink"
+                android:textColorHint="@color/muted"
+                android:textSize="14sp" />
+            <Button
+                android:id="@+id/add"
+                style="@style/SecondaryButton"
+                android:layout_marginTop="8dp"
+                android:text="@string/add_package" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

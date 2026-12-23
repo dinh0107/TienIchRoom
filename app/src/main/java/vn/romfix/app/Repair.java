@@ -1,0 +1,340 @@
+package vn.romfix.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.os.LocaleList;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+final class Repair {
+    static final String PREFS = "vn_rom_fix";
+    static final String KEY_TARGETS = "targets";
+    static final String KEY_GUARD = "guard";
+    static final String KEY_THEME = "theme";
+    static final String KEY_ISLAND = "island";
+    private static final String KEY_FLOATING = "island_floating";
+    static final String GMS = "com.google.android.gms";
+    static final String GSF = "com.google.android.gsf";
+    static final String VENDING = "com.android.vending";
+    static final String LOCALE = "vi-VN";
+
+    private Repair() {}
+
+    static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static List<String> targets(Context context) {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        out.add(GMS);
+        if (installed(GSF)) out.add(GSF);
+        if (installed(VENDING)) out.add(VENDING);
+        String raw = prefs(context).getString(KEY_TARGETS, defaultTargets());
+        for (String pkg : raw.split("\n")) {
+            pkg = pkg.trim();
+            if (FixRules.validPkg(pkg)) out.add(pkg);
+        }
+        return new ArrayList<>(out);
+    }
+
+    static void addTarget(Context context, String pkg) {
+        if (!FixRules.validPkg(pkg) || !installed(pkg)) {
+            throw new IllegalArgumentException("Package không hợp lệ hoặc chưa cài");
+        }
+        LinkedHashSet<String> set = new LinkedHashSet<>(userTargets(context));
+        set.add(pkg);
+        saveUserTargets(context, set);
+    }
+
+    static void removeTarget(Context context, String pkg) {
+        if (!FixRules.validPkg(pkg)) return;
+        LinkedHashSet<String> set = new LinkedHashSet<>(userTargets(context));
+        set.remove(pkg);
+        saveUserTargets(context, set);
+    }
+
+    static String googleSummary() {
+        if (!installed(GMS)) return "Không tìm thấy Google Play services";
+        String state = stopped(GMS) ? "Đã buộc dừng" : "Đang hoạt động";
+        return state + (whitelisted(GMS) ? " · Không hạn chế pin" : " · Đang tối ưu pin");
+    }
+
+    static String status(Context context) {
+        StringBuilder sb = new StringBuilder();
+        String brand = prop("ro.product.brand");
+        String model = prop("ro.product.model");
+        sb.append(brand).append(' ').append(model)
+                .append(" · Android ").append(prop("ro.build.version.release")).append('\n');
+        String locales = setting("system", "system_locales");
+        String persist = prop("persist.sys.locale");
+        boolean vi = (locales + " " + persist).toLowerCase(Locale.US).contains("vi");
+        sb.append(vi ? "Ngôn ngữ: tiếng Việt\n" : "Ngôn ngữ: chưa phải tiếng Việt\n");
+        if (installed(GMS)) {
+            sb.append(stopped(GMS) ? "Google Play services đang bị buộc dừng\n"
+                    : "Google Play services đang chạy\n");
+            sb.append(whitelisted(GMS) ? "Đã bỏ tối ưu pin cho Google\n"
+                    : "Google vẫn bị tối ưu pin\n");
+        } else {
+            sb.append("Máy không có Google Play services\n");
+        }
+        sb.append("Đang bảo vệ ").append(targets(context).size()).append(" app");
+        return sb.toString().trim();
+    }
+
+    static String applyLocale(Context context) {
+        StringBuilder log = new StringBuilder();
+        ShizukuShell.runQuiet("settings put system system_locales " + LOCALE + ",en-US");
+
+        String pkg = context.getPackageName();
+        ShizukuShell.runQuiet("pm grant " + pkg + " android.permission.CHANGE_CONFIGURATION");
+        ShizukuShell.runQuiet("cmd appops set " + pkg + " WRITE_SETTINGS allow");
+        try {
+            applyPersistentLocale();
+            log.append("Đã đổi ngôn ngữ máy sang tiếng Việt.\n");
+        } catch (Throwable t) {
+            log.append("Không đổi được ngôn ngữ máy: ").append(t.getMessage()).append('\n');
+        }
+
+        int sdk = parseInt(prop("ro.build.version.sdk"));
+        if (sdk >= 33) {
+            int ok = 0;
+            for (String app : localePackages()) {
+                if (app.equals(pkg)) continue;
+                String result = ShizukuShell.runQuiet(
+                        "cmd locale set-app-locales " + app + " --user 0 --locales " + LOCALE);
+                if (result.isEmpty() || !result.toLowerCase(Locale.US).contains("error")) ok++;
+            }
+            log.append("Đã đặt tiếng Việt cho ").append(ok).append(" app.\n");
+        }
+        log.append("Xong. Khởi động lại máy nếu giao diện chưa đổi.");
+        return log.toString().trim();
+    }
+
+    static String repairNotify(Context context) {
+        StringBuilder log = new StringBuilder();
+        String oem = oem();
+        log.append("Sửa thông báo trên ROM ").append(oem).append('\n');
+        if ("xiaomi".equals(oem)) log.append(fixXiaomi(context));
+        if ("coloros".equals(oem)) log.append(fixColoros());
+
+        String self = context.getPackageName();
+        ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + self);
+        ShizukuShell.runQuiet("cmd deviceidle whitelist +" + self);
+        ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_NOTIFICATIONS");
+        ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_PROMOTED_NOTIFICATIONS");
+        // Listener access belongs to the island setup. Repair must respect a revoked grant.
+        for (String pkg : targets(context)) {
+            log.append(fixOne(pkg));
+        }
+        ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.GCM_RECONNECT");
+        ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.MCS_HEARTBEAT");
+        ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.GTALK_HEARTBEAT");
+        log.append("[o] đã gửi tín hiệu đánh thức kênh đẩy Google\n");
+        log.append(status(context));
+        return log.toString().trim();
+    }
+
+    static List<String> localePackages() {
+        LinkedHashSet<String> out = new LinkedHashSet<>(userPackages());
+        String raw = ShizukuShell.runQuiet("pm list packages -s");
+        for (String line : raw.split("\n")) {
+            String pkg = line.startsWith("package:") ? line.substring(8).trim() : line.trim();
+            if (FixRules.validPkg(pkg)) out.add(pkg);
+        }
+        return new ArrayList<>(out);
+    }
+
+    static List<String> userPackages() {
+        List<String> out = new ArrayList<>();
+        String raw = ShizukuShell.runQuiet("pm list packages -3");
+        for (String line : raw.split("\n")) {
+            String pkg = line.startsWith("package:") ? line.substring(8).trim() : line.trim();
+            if (FixRules.validPkg(pkg)) out.add(pkg);
+        }
+        return out;
+    }
+
+    private static String fixXiaomi(Context context) {
+        StringBuilder log = new StringBuilder();
+        String millet = sanitizePkgList(setting("system", "MILLET_NO_RESTRICT_APP"), ",");
+        String next = FixRules.appendUnique(millet, context.getPackageName(), ",");
+        for (String pkg : targets(context)) next = FixRules.appendUnique(next, pkg, ",");
+        if (!next.equals(millet)) {
+            ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + next + "'");
+            log.append("[o] đã đưa app bảo vệ vào danh sách không hạn chế của HyperOS\n");
+        } else {
+            log.append("[o] danh sách không hạn chế đã đủ\n");
+        }
+
+        String night = setting("system", "com.miui.game.allowlist");
+        String nightNext = FixRules.appendUnique(night, GMS, "_");
+        if (!nightNext.equals(night == null ? "" : night) && nightNext.indexOf('\'') < 0) {
+            ShizukuShell.runQuiet("settings put system com.miui.game.allowlist '" + nightNext + "'");
+            log.append("[o] đã thêm GMS vào danh sách bảo vệ ban đêm\n");
+        }
+
+        ShizukuShell.runQuiet("dumpsys greezer IM GMS disable");
+        ShizukuShell.runQuiet("dumpsys greezer LM add " + GMS);
+        for (String pkg : targets(context)) {
+            ShizukuShell.runQuiet("cmd appops set " + pkg + " 10008 allow");
+            ShizukuShell.runQuiet("cmd appops set " + pkg + " 10053 allow");
+        }
+        return log.toString();
+    }
+
+    private static String fixColoros() {
+        String info = setting("secure", "google_restric_info");
+        if (!"0".equals(info)) {
+            ShizukuShell.runQuiet("settings put secure google_restric_info 0");
+            return "[o] đã tắt hạn chế wakelock GMS của ColorOS\n";
+        }
+        return "[o] ColorOS không còn hạn chế wakelock GMS\n";
+    }
+
+    private static String fixOne(String pkg) {
+        if (!FixRules.validPkg(pkg) || !installed(pkg)) return "[!] " + pkg + " chưa cài\n";
+        StringBuilder log = new StringBuilder();
+        if (stopped(pkg)) {
+            ShizukuShell.runQuiet("cmd package unstop --user 0 " + pkg);
+            ShizukuShell.runQuiet("cmd package unstop " + pkg);
+            log.append(stopped(pkg) ? "[x] " : "[o] ").append(pkg)
+                    .append(stopped(pkg) ? ": không gỡ được trạng thái buộc dừng\n"
+                            : ": đã gỡ trạng thái buộc dừng\n");
+        }
+        if (!whitelisted(pkg)) {
+            ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + pkg);
+            ShizukuShell.runQuiet("cmd deviceidle whitelist +" + pkg);
+            log.append(whitelisted(pkg) ? "[o] " : "[x] ").append(pkg)
+                    .append(whitelisted(pkg) ? ": đã bỏ tối ưu pin\n" : ": không bỏ được tối ưu pin\n");
+        }
+        String bucket = ShizukuShell.runQuiet("am get-standby-bucket " + pkg).trim();
+        if (!bucket.equals("5") && !bucket.equals("10")
+                && !bucket.equalsIgnoreCase("active")
+                && !bucket.equalsIgnoreCase("exempted")) {
+            ShizukuShell.runQuiet("am set-standby-bucket " + pkg + " active");
+            log.append("[o] ").append(pkg).append(": giữ app ở nhóm active\n");
+        }
+        ShizukuShell.runQuiet("cmd appops set " + pkg + " RUN_IN_BACKGROUND allow");
+        ShizukuShell.runQuiet("cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow");
+        ShizukuShell.runQuiet("pm grant " + pkg + " android.permission.POST_NOTIFICATIONS");
+        ShizukuShell.runQuiet("cmd appops set " + pkg + " POST_NOTIFICATION allow");
+        return log.toString();
+    }
+
+    private static void applyPersistentLocale() throws Exception {
+        LocaleList locales = new LocaleList(Locale.forLanguageTag(LOCALE), Locale.US);
+        Class<?> amClass = Class.forName("android.app.ActivityManager");
+        Method getService = amClass.getDeclaredMethod("getService");
+        getService.setAccessible(true);
+        Object iam = getService.invoke(null);
+        Class<?> iamClass = Class.forName("android.app.IActivityManager");
+        Configuration config = (Configuration) iamClass.getMethod("getConfiguration").invoke(iam);
+        config.setLocales(locales);
+        try {
+            Configuration.class.getField("userSetLocale").setBoolean(config, true);
+        } catch (NoSuchFieldException ignored) {
+        }
+        try {
+            iamClass.getMethod(
+                    "updatePersistentConfigurationWithAttribution",
+                    Configuration.class, String.class, String.class
+            ).invoke(iam, config, "vn.romfix.app", null);
+        } catch (NoSuchMethodException missing) {
+            iamClass.getMethod("updatePersistentConfiguration", Configuration.class).invoke(iam, config);
+        }
+    }
+
+    private static String oem() {
+        return FixRules.oem(
+                prop("ro.product.brand"),
+                prop("ro.product.manufacturer"),
+                prop("ro.miui.ui.version.name"),
+                prop("ro.build.version.oplusrom") + prop("ro.build.version.opporom"),
+                prop("ro.vivo.os.version"));
+    }
+
+    private static boolean installed(String pkg) {
+        return FixRules.validPkg(pkg) && !ShizukuShell.runQuiet("pm path " + pkg).isEmpty();
+    }
+
+    private static boolean stopped(String pkg) {
+        return ShizukuShell.runQuiet("dumpsys package " + pkg).contains("stopped=true");
+    }
+
+    private static boolean whitelisted(String pkg) {
+        return ShizukuShell.runQuiet("dumpsys deviceidle whitelist").contains(pkg);
+    }
+
+    private static String prop(String key) {
+        return ShizukuShell.runQuiet("getprop " + key).trim();
+    }
+
+    private static String setting(String table, String key) {
+        String value = ShizukuShell.runQuiet("settings get " + table + " " + key).trim();
+        return "null".equals(value) ? "" : value;
+    }
+
+    private static String sanitizePkgList(String list, String sep) {
+        if (list == null || list.isEmpty() || "null".equals(list)) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String part : list.split(java.util.regex.Pattern.quote(sep))) {
+            String pkg = part.trim();
+            if (!FixRules.validPkg(pkg)) continue;
+            if (sb.length() > 0) sb.append(sep);
+            sb.append(pkg);
+        }
+        return sb.toString();
+    }
+
+    static boolean islandOn(Context context) {
+        return prefs(context).getBoolean(KEY_ISLAND, false);
+    }
+
+    static boolean floatingIsland(Context context) {
+        return prefs(context).getBoolean(KEY_FLOATING, false);
+    }
+
+    static void setIsland(Context context, boolean on, boolean floating) {
+        prefs(context).edit().putBoolean(KEY_ISLAND, on).putBoolean(KEY_FLOATING, floating).apply();
+        NotifyListener.clearIsland(context);
+    }
+
+    static List<String> userTargets(Context context) {
+        List<String> out = new ArrayList<>();
+        String raw = prefs(context).getString(KEY_TARGETS, defaultTargets());
+        for (String pkg : raw.split("\n")) {
+            pkg = pkg.trim();
+            if (FixRules.validPkg(pkg)) out.add(pkg);
+        }
+        return out;
+    }
+
+    private static void saveUserTargets(Context context, Set<String> set) {
+        StringBuilder sb = new StringBuilder();
+        for (String pkg : set) {
+            if (!FixRules.validPkg(pkg)) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(pkg);
+        }
+        prefs(context).edit().putString(KEY_TARGETS, sb.toString()).apply();
+    }
+
+    private static String defaultTargets() {
+        return "com.zing.zalo\ncom.facebook.orca\norg.telegram.messenger\n"
+                + "com.google.android.gm\ncom.facebook.katana\ncom.instagram.android";
+    }
+
+    private static int parseInt(String value) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+}

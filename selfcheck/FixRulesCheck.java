@@ -1,0 +1,96 @@
+package vn.romfix.app;
+
+public class FixRulesCheck {
+    public static void main(String[] args) {
+        check(FixRules.validPairCode("012345"), "keep leading zero in pairing code");
+        check(!FixRules.validPairCode("12345") && !FixRules.validPairCode("12 3456"), "invalid pairing codes");
+        check(FixRules.localPort("37159") == 37159, "manual local port");
+        check(FixRules.localPort("0") < 0 && FixRules.localPort("65536") < 0, "port range");
+        check(FixRules.localPort("10.0.0.2:37159") < 0, "no remote hosts");
+        check(FixRules.validPkg("com.zing.zalo"), "zalo should be valid");
+        check(FixRules.validPkg("org.telegram.messenger"), "telegram should be valid");
+        check(!FixRules.validPkg("bad;rm"), "injected package must be rejected");
+        check(!FixRules.validPkg("../x"), "path must be rejected");
+        check(!FixRules.validPkg("nope"), "single segment must be rejected");
+
+        eq(FixRules.appendUnique("", "com.google.android.gms", ","),
+                "com.google.android.gms", "empty millet list");
+        eq(FixRules.appendUnique("a.b,com.google.android.gms", "com.google.android.gms", ","),
+                "a.b,com.google.android.gms", "duplicate millet entry");
+        eq(FixRules.appendUnique("a.b", "com.google.android.gms", ","),
+                "a.b,com.google.android.gms", "append millet entry");
+        eq(FixRules.appendUnique("null", "com.google.android.gms", ","),
+                "com.google.android.gms", "null millet list");
+
+        eq(FixRules.oem("Xiaomi", "Xiaomi", "V816", "", ""), "xiaomi", "xiaomi brand");
+        eq(FixRules.oem("generic", "unknown", "", "", ""), "generic", "generic brand");
+
+        check(FixRules.validLocalId("dcb24ebe-e202-3a59-bc98-939232b90f04"), "theme id");
+        check(!FixRules.validLocalId("theme;reboot"), "injected theme id");
+        check(FixRules.validMtzPath("/sdcard/Download/HyperVN_OS4_VietHoa.mtz"), "mtz path");
+        check(!FixRules.validMtzPath("/sdcard/Download/../x.mtz"), "mtz traversal");
+        check(!FixRules.validMtzPath("/data/local/tmp/x.mtz"), "mtz outside sdcard");
+        check(FixRules.vietTheme("Việt Hóa Tiêu Chuẩn"), "vietnamese theme title");
+        check(FixRules.vietTheme("HyperVN Viet Hoa OS4"), "hypervn title");
+        check(FixRules.vietTheme("Vietnamese Lemon bluery"), "vietnamese description");
+        check(!FixRules.vietTheme("Leica Vibrant"), "plain theme title");
+
+        String xml = "<title>Lemon bluery</title>"
+                + "<author locale=\"vi_VN\"><![CDATA[MISANS]]></author>"
+                + "<description locale=\"vi_VN\"><![CDATA[Theme Lemon bluery đã Việt hóa]]></description>";
+        eq(FixRules.themeTitle(xml), "Lemon bluery", "theme title");
+        eq(FixRules.themeViDescription(xml), "Theme Lemon bluery đã Việt hóa", "vi description skips author");
+        eq(FixRules.themePart("wallpaper/default_wallpaper.jpg"), "Hình nền", "wallpaper part");
+        eq(FixRules.themePart("com.android.settings"), "Cài đặt", "settings part");
+        eq(FixRules.themePart("icons"), "Biểu tượng", "icons part");
+        eq(FixRules.themePart("com.android.mms"), "Tin nhắn", "mms part");
+        check(FixRules.percent(4300, 4610) == 93, "battery health percent");
+        check(FixRules.percent(4300000, 4610000) == 93, "battery health micro units");
+        check(FixRules.percent(-1, 4610) == -1, "missing battery capacity");
+        check(FixRules.parseLong(" 128 ") == 128, "cycle count");
+        check(FixRules.parseLong("nope") == -1, "bad cycle count");
+        eq(FixRules.shortText("Đang giữ thông báo nền"), "Đang giữ thông báo", "island chip stays short");
+        String island = FixRules.islandParam("Thông báo thử", "Đang \"giữ\"", FixRules.ISLAND_MS);
+        check(FixRules.islandRemaining(1000, 3000) == 3000, "only the remaining time after reconnect");
+        check(FixRules.islandRemaining(1000, 6000) == 0, "expired notification");
+        check(FixRules.islandRemaining(1000, 60000) == 0, "do not replay old notices");
+        check(FixRules.islandRemaining(1001, 1000) == 0, "ignore invalid clock");
+        check(FixRules.islandParam("Test", "Tin", 1100).contains("\"islandTimeout\":2"), "native timeout");
+        check(island.contains("\"param_island\""), "island payload");
+        check(island.contains("Đang \\\"giữ\\\""), "island text is escaped");
+        check(island.contains("\"islandFirstFloat\":false"), "first show stays on the island");
+        check(island.contains("\"enableFloat\":false"), "updates do not open the bubble");
+        check(island.contains("\"filterWhenNoPermission\":true"), "avoid a duplicate ordinary notification");
+        eq(FixRules.shortText("12345678901234567😀!"), "12345678901234567😀", "do not split emoji");
+        eq(FixRules.json("a\tb\nc"), "a b c", "control characters cannot break island JSON");
+        check(island.contains("\"islandTimeout\":5"), "island chip ends after five seconds");
+        String self = "vn.romfix.app";
+        check(FixRules.mirrorApp("org.telegram.messenger", self, 0x10, null), "chat notice");
+        check(FixRules.mirrorApp("com.example.calendar", self, 0, null), "app outside guard list");
+        check(FixRules.mirrorApp("android", self, 0, "system"), "Android system notice");
+        check(FixRules.mirrorApp("com.example.music", self, 0x40, null), "foreground service");
+        check(FixRules.mirrorApp("com.example.download", self, 2, null), "ongoing event");
+        check(!FixRules.mirrorApp(self, self, 0, null), "never mirror the island itself");
+        check(!FixRules.mirrorApp("android", self, 2,
+                "com.android.server.wm.AlertWindowNotification - " + self), "avoid overlay feedback");
+        check(!FixRules.mirrorApp("org.telegram.messenger", self, 0x200, null), "skip group duplicates");
+
+        check(FixRules.isNewerVersion("1.1", "v1.2"), "newer minor version");
+        check(FixRules.isNewerVersion("1.2", "v1.10"), "numeric segment comparison");
+        check(FixRules.isNewerVersion("1.2", "1.2.1"), "newer patch version");
+        check(!FixRules.isNewerVersion("1.2", "v1.2.0"), "trailing zero is same version");
+        check(!FixRules.isNewerVersion("1.2", "v1.1"), "older version");
+        check(!FixRules.isNewerVersion("1.2", "v1.3-beta"), "ignore non-release tag format");
+        check(!FixRules.isNewerVersion(null, "v1.2") && !FixRules.isNewerVersion("1.1", ""), "missing versions");
+        check(FixRules.validUpdateUrl("https://github.com/dinh0107/TienIchRoom/releases/download/v1.2/TienIchROM-1.2.apk"), "valid apk url");
+        check(!FixRules.validUpdateUrl("https://evil.example/TienIchROM.apk"), "reject untrusted update host");
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static void eq(String got, String want, String message) {
+        if (!want.equals(got)) throw new AssertionError(message + ": " + got);
+    }
+}

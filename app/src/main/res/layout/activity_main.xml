@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/screen"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="66dp"
+        android:paddingStart="@dimen/gutter"
+        android:paddingEnd="@dimen/gutter"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <ImageView
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_brand" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/status"
+            style="@style/Label"
+            android:textSize="@dimen/status_size"
+            android:maxWidth="148dp"
+            android:background="@drawable/status_pending"
+            android:drawableStart="@drawable/ic_status"
+            android:drawablePadding="6dp"
+            android:gravity="center"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:paddingTop="7dp"
+            android:paddingBottom="7dp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <include layout="@layout/page_setup" />
+        <FrameLayout
+            android:id="@+id/tools"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+            <include layout="@layout/page_overview" />
+            <include layout="@layout/page_themes" />
+            <include layout="@layout/page_notify" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/banner"
+        style="@style/Body"
+        android:layout_width="match_parent"
+        android:background="@color/blue_soft"
+        android:padding="12dp"
+        android:textColor="@color/accent"
+        android:gravity="center"
+        android:maxLines="3"
+        android:ellipsize="end"
+        android:accessibilityLiveRegion="polite"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/navigation"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:elevation="5dp"
+        android:background="@drawable/tab_bar"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
+        android:gravity="center_vertical">
+
+        <Button
+            android:id="@+id/tab_overview"
+            style="@style/Tab"
+            android:drawableTop="@drawable/ic_grid"
+            android:text="@string/overview" />
+
+        <Button
+            android:id="@+id/tab_theme"
+            style="@style/Tab"
+            android:drawableTop="@drawable/ic_palette"
+            android:text="@string/themes" />
+
+        <Button
+            android:id="@+id/tab_notify"
+            style="@style/Tab"
+            android:drawableTop="@drawable/ic_bell"
+            android:text="@string/notify" />
+    </LinearLayout>
+</LinearLayout>

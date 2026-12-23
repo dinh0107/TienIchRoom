@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="gutter">14dp</dimen>
+    <dimen name="status_size">11sp</dimen>
+    <dimen name="hero_size">19sp</dimen>
+    <dimen name="metric_size">22sp</dimen>
+    <dimen name="content_width">560dp</dimen>
+</resources>

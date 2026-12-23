@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F3F6FB</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_2">#EDF2F9</color>
+    <color name="ink">#131F35</color>
+    <color name="muted">#586881</color>
+    <color name="line">#E8EDF5</color>
+    <color name="accent">#1858DC</color>
+    <color name="primary">#205AE2</color>
+    <color name="logo_light">#438DFF</color>
+    <color name="logo_blue">#175CEA</color>
+    <color name="logo_deep">#182EB8</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="blue_soft">#E6EFFF</color>
+    <color name="green">#087354</color>
+    <color name="green_soft">#DCF8ED</color>
+    <color name="green_bar">#12B989</color>
+    <color name="amber">#985400</color>
+    <color name="amber_soft">#FFF1D7</color>
+    <color name="danger">#BD3E42</color>
+    <color name="tab_idle">#64738C</color>
+    <color name="ripple">#1C1B53AD</color>
+    <color name="glass">#30FFFFFF</color>
+    <color name="sky">#207499</color>
+    <color name="sky_soft">#DCF5FF</color>
+    <style name="SystemTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

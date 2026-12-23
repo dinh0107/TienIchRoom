@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_theme"
+    style="@style/Page"
+    android:visibility="gone">
+
+    <LinearLayout style="@style/PageContent">
+        <TextView style="@style/Title" android:text="@string/theme_title" />
+        <TextView
+            style="@style/Body"
+            android:layout_marginTop="4dp"
+            android:text="@string/theme_help" />
+
+        <ProgressBar
+            android:id="@+id/themes_progress"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:layout_marginTop="40dp" />
+
+        <LinearLayout
+            android:id="@+id/themes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>
