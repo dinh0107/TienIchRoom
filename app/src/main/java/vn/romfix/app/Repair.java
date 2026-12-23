@@ -2,6 +2,7 @@ package vn.romfix.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.LocaleList;
@@ -20,6 +21,7 @@ final class Repair {
     static final String KEY_GUARD = "guard";
     static final String KEY_ISLAND = "island";
     private static final String KEY_FLOATING = "island_floating";
+    private static final String KEY_VI_LOCALE = "vi_locale";
     static final String GMS = "com.google.android.gms";
     static final String GSF = "com.google.android.gsf";
     static final String VENDING = "com.android.vending";
@@ -95,19 +97,31 @@ final class Repair {
     static String applyLocale(Context context, BiConsumer<Integer, String> progress) {
         StringBuilder log = new StringBuilder();
         if (progress != null) progress.accept(5, "Đang đổi ngôn ngữ hệ thống…");
-        ShizukuShell.runQuiet("settings put system system_locales " + LOCALE + ",en-US");
+        String putOut = ShizukuShell.runQuiet("settings put system system_locales " + LOCALE + ",en-US 2>&1");
 
         String pkg = context.getPackageName();
-        ShizukuShell.runQuiet("pm grant " + pkg + " android.permission.CHANGE_CONFIGURATION");
+        String grantOut = ShizukuShell.runQuiet("pm grant " + pkg + " android.permission.CHANGE_CONFIGURATION 2>&1");
         ShizukuShell.runQuiet("cmd appops set " + pkg + " WRITE_SETTINGS allow");
+        int sdk = parseInt(prop("ro.build.version.sdk"));
+        if (sdk >= 36) {
+            ShizukuShell.runQuiet("cmd locale set-device-locale " + LOCALE + " 2>&1");
+        }
+        boolean sysOk = false;
         try {
             applyPersistentLocale();
+            sysOk = true;
+            prefs(context).edit().putBoolean(KEY_VI_LOCALE, true).apply();
             log.append("Đã đổi ngôn ngữ máy sang tiếng Việt.\n");
         } catch (Throwable t) {
-            log.append("Không đổi được ngôn ngữ máy: ").append(t.getMessage()).append('\n');
+            String err = putOut + " " + grantOut + " " + t.getMessage();
+            if ("xiaomi".equals(oem()) && (err.contains("SecurityException")
+                    || err.contains("WRITE_SETTINGS") || err.contains("CHANGE_CONFIGURATION"))) {
+                log.append("Chưa đổi được ngôn ngữ toàn hệ thống: hãy bật \"Gỡ lỗi USB (Cài đặt bảo mật)\" trong Tùy chọn nhà phát triển rồi bấm lại.\n");
+            } else {
+                log.append("Không đổi được ngôn ngữ máy: ").append(t.getMessage()).append('\n');
+            }
         }
 
-        int sdk = parseInt(prop("ro.build.version.sdk"));
         if (sdk >= 33) {
             List<String> apps = localePackages();
             int total = Math.max(1, apps.size());
@@ -119,14 +133,28 @@ final class Repair {
                         "cmd locale set-app-locales " + app + " --user 0 --locales " + LOCALE);
                 if (result.isEmpty() || !result.toLowerCase(Locale.US).contains("error")) ok++;
                 if (progress != null && (i % 5 == 0 || i == apps.size() - 1)) {
-                    int pct = 10 + (int) ((i + 1) * 45L / total);
+                    int pct = 10 + (int) ((i + 1) * 85L / total);
                     progress.accept(pct, "Đang Việt hóa ứng dụng (" + (i + 1) + "/" + total + ")…");
                 }
             }
             log.append("Đã đặt tiếng Việt cho ").append(ok).append(" app.\n");
         }
-        log.append("Xong. Khởi động lại máy nếu giao diện chưa đổi.");
+        if (progress != null) progress.accept(100, "Hoàn tất.");
+        log.append(sysOk
+                ? "Xong. Khởi động lại máy nếu giao diện chưa đổi."
+                : "Ứng dụng đã đặt tiếng Việt; bật \"Gỡ lỗi USB (Cài đặt bảo mật)\" rồi bấm lại để đổi nốt ngôn ngữ toàn hệ thống.");
         return log.toString().trim();
+    }
+
+    static void restoreLocale(Context context) {
+        if (!prefs(context).getBoolean(KEY_VI_LOCALE, false)) return;
+        if (context.checkSelfPermission("android.permission.CHANGE_CONFIGURATION")
+                != PackageManager.PERMISSION_GRANTED) return;
+        if ("vi".equalsIgnoreCase(Locale.getDefault().getLanguage())) return;
+        try {
+            applyPersistentLocale();
+        } catch (Throwable ignored) {
+        }
     }
 
     static String repairNotify(Context context) {
@@ -200,8 +228,12 @@ final class Repair {
         String next = FixRules.appendUnique(millet, context.getPackageName(), ",");
         for (String pkg : list) next = FixRules.appendUnique(next, pkg, ",");
         if (!next.equals(millet)) {
-            ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + next + "'");
-            log.append("[o] đã đưa app bảo vệ vào danh sách không hạn chế của HyperOS\n");
+            String put = ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + next + "' 2>&1");
+            if (put.contains("SecurityException") || !setting("system", "MILLET_NO_RESTRICT_APP").contains(context.getPackageName())) {
+                log.append("[!] chưa ghi được MILLET (hãy bật Gỡ lỗi USB - Cài đặt bảo mật)\n");
+            } else {
+                log.append("[o] đã đưa app bảo vệ vào danh sách không hạn chế của HyperOS\n");
+            }
         } else {
             log.append("[o] danh sách không hạn chế đã đủ\n");
         }
