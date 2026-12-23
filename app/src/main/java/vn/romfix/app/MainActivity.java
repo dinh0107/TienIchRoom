@@ -1,7 +1,6 @@
 package vn.romfix.app;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -156,12 +155,20 @@ public class MainActivity extends Activity {
             refresh();
         });
         banner.setOnClickListener(v -> hideBanner.run());
-        developerOff.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Tắt tùy chọn nhà phát triển?")
-                .setMessage("Bạn sẽ cần bật lại tùy chọn này trước khi sử dụng các công cụ.")
-                .setNegativeButton("Hủy", null)
-                .setPositiveButton("Tắt", (dialog, which) -> disableDeveloper())
-                .show());
+        developerOff.setOnClickListener(v -> {
+            Dialog[] holder = new Dialog[1];
+            holder[0] = DetailDialog.confirm(
+                    this,
+                    "Tắt tùy chọn nhà phát triển?",
+                    "Bạn sẽ cần bật lại tùy chọn này trước khi sử dụng các công cụ.",
+                    "Hủy",
+                    "Tắt",
+                    ok -> {
+                        holder[0].dismiss();
+                        disableDeveloper();
+                    });
+            holder[0].show();
+        });
         findViewById(R.id.repair).setOnClickListener(v -> {
             if (requireTools()) setGuard(true);
         });

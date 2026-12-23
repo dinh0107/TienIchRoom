@@ -1,16 +1,16 @@
 package vn.romfix.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.TypedValue;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -120,57 +120,58 @@ final class AppUpdate {
         StringBuilder message = new StringBuilder(
                 activity.getString(R.string.update_message, current, release.version));
         if (!release.notes.isEmpty()) message.append("\n\n").append(release.notes);
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(activity.getString(R.string.update_title, release.version))
-                .setMessage(message.toString())
-                .setNegativeButton(R.string.update_later, null)
-                .setPositiveButton(R.string.update_now, null)
-                .create();
-        dialog.show();
-        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (!release.isApk) {
-                dialog.dismiss();
-                openInBrowser(activity, release.url);
-                return;
-            }
-            if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
-                Toast.makeText(activity, R.string.update_permission, Toast.LENGTH_LONG).show();
-                try {
-                    activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + activity.getPackageName())));
-                } catch (ActivityNotFoundException ignored) {
-                }
-                return;
-            }
-            dialog.dismiss();
-            downloadAndInstall(activity, release.url);
-        });
+        Dialog[] holder = new Dialog[1];
+        holder[0] = DetailDialog.confirm(
+                activity,
+                activity.getString(R.string.update_title, release.version),
+                message.toString(),
+                activity.getString(R.string.update_later),
+                activity.getString(R.string.update_now),
+                v -> {
+                    if (!release.isApk) {
+                        holder[0].dismiss();
+                        openInBrowser(activity, release.url);
+                        return;
+                    }
+                    if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
+                        Toast.makeText(activity, R.string.update_permission, Toast.LENGTH_LONG).show();
+                        try {
+                            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + activity.getPackageName())));
+                        } catch (ActivityNotFoundException ignored) {
+                        }
+                        return;
+                    }
+                    holder[0].dismiss();
+                    downloadAndInstall(activity, release.url);
+                });
+        holder[0].show();
     }
 
     private static void downloadAndInstall(Activity activity, String url) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        int pad = Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, 20, activity.getResources().getDisplayMetrics()));
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(pad, pad, pad, pad / 2);
-        TextView label = new TextView(activity);
+        Dialog progress = DetailDialog.create(activity, activity.getString(R.string.update_downloading), "");
+        progress.setCancelable(false);
+        TextView label = progress.findViewById(R.id.dialog_text);
         label.setText(R.string.update_downloading);
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);
         bar.setMax(100);
+        int top = Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 10, activity.getResources().getDisplayMetrics()));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = pad / 2;
-        box.addView(label);
-        box.addView(bar, lp);
+        lp.topMargin = top;
+        ((LinearLayout) progress.findViewById(R.id.details)).addView(bar, lp);
 
         AtomicBoolean cancelled = new AtomicBoolean();
-        AlertDialog progress = new AlertDialog.Builder(activity)
-                .setView(box)
-                .setCancelable(false)
-                .setNegativeButton(R.string.update_cancel, (d, w) -> cancelled.set(true))
-                .show();
+        Button cancel = progress.findViewById(R.id.close);
+        cancel.setText(R.string.update_cancel);
+        cancel.setOnClickListener(v -> {
+            cancelled.set(true);
+            progress.dismiss();
+        });
+        progress.show();
 
         new Thread(() -> {
             HttpURLConnection conn = null;

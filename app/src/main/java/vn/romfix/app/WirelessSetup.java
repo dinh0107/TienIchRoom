@@ -2,7 +2,7 @@ package vn.romfix.app;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -95,31 +95,31 @@ final class WirelessSetup {
     }
 
     private void enter(boolean pairing) {
-        LinearLayout form = new LinearLayout(activity);
-        form.setOrientation(LinearLayout.VERTICAL);
-        int padding = Math.round(22 * activity.getResources().getDisplayMetrics().density);
-        form.setPadding(padding, 0, padding, 0);
+        Dialog[] holder = new Dialog[1];
+        holder[0] = DetailDialog.confirm(
+                activity,
+                activity.getString(pairing ? R.string.adb_manual : R.string.adb_connect_port),
+                pairing ? "Dùng chế độ chia đôi màn hình để giữ hộp thoại mã mở. Cổng ghép đôi nằm cạnh mã 6 số."
+                        : "Trong Gỡ lỗi không dây, nhập số sau dấu hai chấm ở dòng Địa chỉ IP và cổng.",
+                "Hủy",
+                pairing ? "Ghép đôi" : "Kết nối",
+                null);
+        LinearLayout form = holder[0].findViewById(R.id.details);
         EditText pairPort = pairing ? field(form, "Cổng ghép đôi (tự tìm nếu để trống)", 5) : null;
         EditText code = pairing ? field(form, "Mã 6 số", 6) : null;
         EditText port = field(form, pairing ? "Cổng kết nối (có thể để trống)" : "Cổng kết nối", 5);
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(pairing ? R.string.adb_manual : R.string.adb_connect_port)
-                .setMessage(pairing ? "Dùng chế độ chia đôi màn hình để giữ hộp thoại mã mở. Cổng ghép đôi nằm cạnh mã 6 số."
-                        : "Trong Gỡ lỗi không dây, nhập số sau dấu hai chấm ở dòng Địa chỉ IP và cổng.")
-                .setView(form).setNegativeButton("Hủy", null)
-                .setPositiveButton(pairing ? "Ghép đôi" : "Kết nối", null).create();
-        if (pairing) dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        if (pairing) holder[0].getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        holder[0].findViewById(R.id.apply).setOnClickListener(v -> {
             String digits = code == null ? null : code.getText().toString();
             int pairingPort = pairPort == null || pairPort.length() == 0 ? 0 : FixRules.localPort(pairPort.getText().toString());
             int connectPort = pairing && port.length() == 0 ? 0 : FixRules.localPort(port.getText().toString());
             if (pairingPort < 0) { pairPort.setError("Cổng không hợp lệ"); return; }
             if (pairing && !FixRules.validPairCode(digits)) { code.setError("Nhập đủ 6 số"); return; }
             if (connectPort < 0) { port.setError("Cổng không hợp lệ"); return; }
-            dialog.dismiss();
+            holder[0].dismiss();
             LocalAdb.connect(activity, digits, pairingPort, connectPort, this::show);
         });
+        holder[0].show();
     }
 
     private void show(String text) {

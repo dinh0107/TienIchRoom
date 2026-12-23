@@ -1,7 +1,7 @@
 package vn.romfix.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -136,17 +136,33 @@ final class IslandSettings {
             return;
         }
         String hint = needsListener && Build.VERSION.SDK_INT >= 33
-                ? "\n\nNếu công tắc bị mờ (Restricted Setting), hãy bấm thử 1 lần vào công tắc đó rồi chọn “Thông tin ứng dụng” để bật “Cho phép cài đặt bị hạn chế”."
+                ? "\n\nNếu công tắc bị mờ (Restricted Setting), hãy bấm thử 1 lần vào công tắc đó rồi mở Thông tin ứng dụng để bật “Cho phép cài đặt bị hạn chế”."
                 : "";
-        AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
-                .setTitle("Bật đảo thông báo")
-                .setMessage(activity.getString(R.string.island_access) + hint)
-                .setNegativeButton("Hủy", null)
-                .setPositiveButton("Tiếp tục", (d, w) -> finishSetup());
+        Dialog[] holder = new Dialog[1];
+        holder[0] = DetailDialog.confirm(
+                activity,
+                "Bật đảo thông báo",
+                activity.getString(R.string.island_access) + hint,
+                "Hủy",
+                "Tiếp tục",
+                v -> {
+                    holder[0].dismiss();
+                    finishSetup();
+                });
         if (needsListener && Build.VERSION.SDK_INT >= 33) {
-            dialog.setNeutralButton("Thông tin ứng dụng", (d, w) -> openAppInfo());
+            Button info = new Button(activity, null, 0, R.style.SecondaryButton);
+            info.setText("Mở Thông tin ứng dụng");
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Math.round(12 * activity.getResources().getDisplayMetrics().density);
+            info.setOnClickListener(v -> {
+                holder[0].dismiss();
+                openAppInfo();
+            });
+            ((android.widget.LinearLayout) holder[0].findViewById(R.id.details)).addView(info, lp);
         }
-        dialog.show();
+        holder[0].show();
     }
 
     private void openAppInfo() {

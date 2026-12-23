@@ -6,6 +6,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -37,6 +38,17 @@ final class DetailDialog {
         ((TextView) dialog.findViewById(R.id.dialog_title)).setText(title);
         ((TextView) dialog.findViewById(R.id.dialog_text)).setText(text);
         dialog.findViewById(R.id.close).setOnClickListener(v -> dialog.dismiss());
+        return dialog;
+    }
+
+    static Dialog confirm(Activity activity, String title, String text,
+                          String negative, String positive, View.OnClickListener onPositive) {
+        Dialog dialog = create(activity, title, text);
+        ((Button) dialog.findViewById(R.id.close)).setText(negative);
+        Button ok = dialog.findViewById(R.id.apply);
+        ok.setText(positive);
+        ok.setVisibility(View.VISIBLE);
+        ok.setOnClickListener(onPositive);
         return dialog;
     }
 }
