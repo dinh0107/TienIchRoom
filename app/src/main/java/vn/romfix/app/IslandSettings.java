@@ -44,7 +44,7 @@ final class IslandSettings {
         toggle.setOnClickListener(v -> {
             toggle.setChecked(active);
             if (active) turnOff();
-            else if (ready.getAsBoolean()) chooseMode();
+            else if (ready.getAsBoolean()) turnOn();
         });
         action.setOnClickListener(v -> {
             if (!active) turnOff();
@@ -117,23 +117,23 @@ final class IslandSettings {
         action.setText(active ? "Thử đảo thông báo" : "Hủy cấu hình đảo");
     }
 
-    private void chooseMode() {
-        boolean nativeReady = nativeAccess && IslandNotify.channelEnabled(activity);
-        String explanation = nativeReady
-                ? "Nếu đảo hệ thống không hiện, bạn có thể chọn đảo nổi."
-                : "Chưa xác nhận được quyền dùng đảo hệ thống Xiaomi. Bạn có thể dùng đảo nổi.";
-        AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
+    private void turnOn() {
+        requestedFloating = !(nativeAccess && IslandNotify.channelEnabled(activity));
+        boolean needsOverlay = requestedFloating && !Settings.canDrawOverlays(activity);
+        boolean needsListener = !NotifyListener.hasAccess(activity);
+        if (!needsOverlay && !needsListener) {
+            finishSetup();
+            return;
+        }
+        String hint = needsListener && Build.VERSION.SDK_INT >= 33
+                ? "\n\nNếu công tắc bị mờ (Restricted Setting), hãy mở Thông tin ứng dụng của Tiện ích ROM và bật “Cho phép cài đặt bị hạn chế” trước."
+                : "";
+        new AlertDialog.Builder(activity)
                 .setTitle("Bật đảo thông báo")
-                .setMessage(explanation + "\n\n" + activity.getString(R.string.island_access))
+                .setMessage(activity.getString(R.string.island_access) + hint)
                 .setNegativeButton("Hủy", null)
-                .setPositiveButton(nativeReady ? "Đảo hệ thống" : "Dùng đảo nổi", (d, w) -> begin(!nativeReady));
-        if (nativeReady) dialog.setNeutralButton("Đảo nổi", (d, w) -> begin(true));
-        dialog.show();
-    }
-
-    private void begin(boolean floating) {
-        requestedFloating = floating;
-        finishSetup();
+                .setPositiveButton("Tiếp tục", (d, w) -> finishSetup())
+                .show();
     }
 
     private void finishSetup() {
