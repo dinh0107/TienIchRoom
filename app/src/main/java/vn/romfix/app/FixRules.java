@@ -29,6 +29,11 @@ final class FixRules {
         return "ViewLocalResource://view.local.resource#" + id;
     }
 
+    static String themeDetailCmd(String id) {
+        return "am start -W -a android.intent.action.VIEW -p com.android.thememanager"
+                + " -d '" + themeDetailUri(id) + "' --es REQUEST_RESOURCE_CODE theme";
+    }
+
     static boolean sameTheme(long size, String hash, long importedSize, String importedHash) {
         if (size <= 0 || size != importedSize) return false;
         // Older Themes versions may omit the archive checksum.

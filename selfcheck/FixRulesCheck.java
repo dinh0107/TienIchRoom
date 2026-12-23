@@ -38,6 +38,7 @@ public class FixRulesCheck {
         check(!FixRules.validLocalId("theme;reboot"), "injected theme id");
         String theme = "dcb24ebe-e202-3a59-bc98-939232b90f04";
         eq(FixRules.themeDetailUri(theme), "ViewLocalResource://view.local.resource#" + theme, "open theme details");
+        check(FixRules.themeDetailCmd(theme).contains("--es REQUEST_RESOURCE_CODE theme"), "theme detail passes resource code");
         check(FixRules.sameTheme(123, "abc", 123, "ABC"), "reuse an imported package");
         check(!FixRules.sameTheme(123, "abc", 123, "def"), "different theme with the same size");
         check(!FixRules.sameTheme(123, "abc", 456, ""), "old import size mismatch");

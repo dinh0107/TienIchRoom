@@ -88,13 +88,24 @@ final class ThemeFix {
 
     static String openLocal(String id, BiConsumer<Integer, String> progress) throws Exception {
         if (progress != null) progress.accept(90, "Đang mở Chủ đề Xiaomi…");
-        String result = ShizukuShell.run("am start -W -a android.intent.action.VIEW -p com.android.thememanager"
-                + " -d '" + FixRules.themeDetailUri(id) + "'");
-        if (!result.contains("Status: ok") || result.contains("Error:")) {
-            throw new IllegalStateException("Không mở được trang chủ đề trên máy này.");
+        String cmd = FixRules.themeDetailCmd(id);
+        if (!launchDetail(cmd)) {
+            // A stale ThemeManager cache (e.g. from an earlier null-context launch) hides imported themes.
+            ShizukuShell.runQuiet("am force-stop com.android.thememanager");
+            if (!launchDetail(cmd)) {
+                throw new IllegalStateException("Không mở được trang chủ đề trên máy này.");
+            }
         }
         if (progress != null) progress.accept(100, "Đã mở chủ đề.");
         return "Đã mở trang chủ đề trong Chủ đề Xiaomi.";
+    }
+
+    private static boolean launchDetail(String cmd) throws Exception {
+        String result = ShizukuShell.run(cmd);
+        if (!result.contains("Status: ok") || result.contains("Error:")) return false;
+        sleep(300);
+        String top = ShizukuShell.runQuiet("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -1");
+        return top.contains("ThemeDetailActivity");
     }
 
     static List<byte[]> previews(Context context, String asset) throws Exception {
@@ -208,9 +219,11 @@ final class ThemeFix {
         if (existing != null) return existing;
         String file = path.substring(path.lastIndexOf('/') + 1);
         // An existing theme detail page can otherwise stay on top of the library.
-        ShizukuShell.runQuiet("am start -W --activity-clear-top -n com.android.thememanager/.activity.ThemeTabActivity");
+        ShizukuShell.runQuiet("am start -W --activity-clear-top -n com.android.thememanager/.activity.ThemeTabActivity"
+                + " --es REQUEST_RESOURCE_CODE theme");
         if (!tapImport()) {
-            sleep(500);
+            swipeDown();
+            sleep(400);
             if (!tapImport()) throw new IllegalStateException("Không mở được nút nhập chủ đề.");
         }
         sleep(500);
@@ -275,15 +288,20 @@ final class ThemeFix {
             } else if (i > 0 && i < 8) {
                 String current = ShizukuShell.runQuiet("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -1");
                 if (!current.contains("com.android.fileexplorer/") && !current.contains(".documentsui/")) return false;
-                String size = ShizukuShell.runQuiet("wm size | tail -1 | awk '{print $NF}'");
-                if (!size.matches("[0-9]{2,5}x[0-9]{2,5}")) return false;
-                int x = Integer.parseInt(size.split("x")[0]) / 2;
-                int h = Integer.parseInt(size.split("x")[1]);
-                ShizukuShell.runQuiet("input swipe " + x + " " + h * 3 / 4 + " " + x + " " + h / 4 + " 300");
+                if (!swipeDown()) return false;
             }
             sleep(400);
         }
         return false;
+    }
+
+    private static boolean swipeDown() {
+        String size = ShizukuShell.runQuiet("wm size | tail -1 | awk '{print $NF}'");
+        if (!size.matches("[0-9]{2,5}x[0-9]{2,5}")) return false;
+        int x = Integer.parseInt(size.split("x")[0]) / 2;
+        int h = Integer.parseInt(size.split("x")[1]);
+        ShizukuShell.runQuiet("input swipe " + x + " " + h * 3 / 4 + " " + x + " " + h / 4 + " 300");
+        return true;
     }
 
     private static boolean tapLabel(String nodes, String text) {
