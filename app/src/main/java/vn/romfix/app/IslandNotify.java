@@ -76,7 +76,7 @@ final class IslandNotify {
                     context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         }
         Icon logo = AppIcons.notificationLogo(context, pkg);
-        String chip = FixRules.shortText(text == null || text.isEmpty() ? title : text);
+        String chip = FixRules.islandChip(title, AppIcons.label(context, pkg));
         Notification.Builder builder = new Notification.Builder(context, CHANNEL)
                 .setContentTitle(title)
                 .setContentText(text)

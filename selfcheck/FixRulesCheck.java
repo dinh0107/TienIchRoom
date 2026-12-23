@@ -49,8 +49,11 @@ public class FixRulesCheck {
         check(FixRules.percent(-1, 4610) == -1, "missing battery capacity");
         check(FixRules.parseLong(" 128 ") == 128, "cycle count");
         check(FixRules.parseLong("nope") == -1, "bad cycle count");
-        eq(FixRules.shortText("Đang giữ thông báo nền"), "Đang giữ th…", "island chip stays short");
+        eq(FixRules.shortText("Đang giữ thông báo nền"), "Đang gi…", "island chip stays short");
         eq(FixRules.shortText("Alo  \n  bạn"), "Alo bạn", "collapse whitespace in island chip");
+        eq(FixRules.islandChip("Lan", "Messenger"), "Lan", "short sender stays intact");
+        eq(FixRules.islandChip("Nguyễn Văn An", "Zalo"), "Zalo", "long title falls back to compact app name");
+        eq(FixRules.islandChip("Biến động số dư", "MB Bank"), "MB Bank", "compact app name stays intact");
         String island = FixRules.islandParam("Thông báo thử", "Đang \"giữ\"", FixRules.ISLAND_MS);
         check(FixRules.islandRemaining(1000, 3000) == 3000, "only the remaining time after reconnect");
         check(FixRules.islandRemaining(1000, 6000) == 0, "expired notification");
@@ -62,8 +65,8 @@ public class FixRulesCheck {
         check(island.contains("\"islandFirstFloat\":false"), "first show stays on the island");
         check(island.contains("\"enableFloat\":false"), "updates do not open the bubble");
         check(island.contains("\"filterWhenNoPermission\":true"), "avoid a duplicate ordinary notification");
-        eq(FixRules.shortText("1234567890😀!"), "1234567890😀!", "keep short emoji intact");
-        eq(FixRules.shortText("1234567890😀!!"), "1234567890😀…", "do not split emoji");
+        eq(FixRules.shortText("123456😀!"), "123456😀!", "keep short emoji intact");
+        eq(FixRules.shortText("123456😀!!"), "123456😀…", "do not split emoji");
         eq(FixRules.json("a\tb\nc"), "a b c", "control characters cannot break island JSON");
         check(island.contains("\"islandTimeout\":5"), "island chip ends after five seconds");
         String self = "vn.romfix.app";

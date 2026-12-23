@@ -126,11 +126,19 @@ final class FixRules {
                 + "\"baseInfo\":{\"title\":\"" + safeTitle + "\",\"content\":\"" + safeText + "\",\"type\":2}}}";
     }
 
+    static String islandChip(String title, String appLabel) {
+        String cleanTitle = shortText(title);
+        if (!cleanTitle.isEmpty() && !cleanTitle.endsWith("…")) return cleanTitle;
+        String cleanApp = shortText(appLabel);
+        if (!cleanApp.isEmpty() && !cleanApp.endsWith("…")) return cleanApp;
+        return cleanTitle.isEmpty() ? cleanApp : cleanTitle;
+    }
+
     static String shortText(String text) {
         if (text == null) return "";
         String one = text.replaceAll("\\s+", " ").trim();
-        if (one.codePointCount(0, one.length()) <= 12) return one;
-        return one.substring(0, one.offsetByCodePoints(0, 11)).trim() + "…";
+        if (one.codePointCount(0, one.length()) <= 8) return one;
+        return one.substring(0, one.offsetByCodePoints(0, 7)).trim() + "…";
     }
 
     static String json(String text) {
