@@ -128,8 +128,9 @@ final class FixRules {
 
     static String shortText(String text) {
         if (text == null) return "";
-        String one = text.replace('\n', ' ').trim();
-        return one.codePointCount(0, one.length()) <= 18 ? one : one.substring(0, one.offsetByCodePoints(0, 18));
+        String one = text.replaceAll("\\s+", " ").trim();
+        if (one.codePointCount(0, one.length()) <= 12) return one;
+        return one.substring(0, one.offsetByCodePoints(0, 11)).trim() + "…";
     }
 
     static String json(String text) {
