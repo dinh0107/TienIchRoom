@@ -122,16 +122,20 @@ final class FixRules {
     }
 
     static String islandParam(String title, String text, long durationMs) {
+        return islandParam(title, text, shortText(text == null || text.isEmpty() ? title : text), durationMs);
+    }
+
+    static String islandParam(String title, String text, String chipText, long durationMs) {
         String safeTitle = json(title);
         String safeText = json(text);
-        String chip = json(shortText(text == null || text.isEmpty() ? title : text));
+        String chip = json(shortText(chipText == null || chipText.isEmpty() ? title : chipText));
         // The native timeout uses minutes. Only islandTimeout uses seconds.
         return "{\"param_v2\":{\"protocol\":1,\"business\":\"vn_rom_fix\",\"islandFirstFloat\":false,"
                 + "\"enableFloat\":false,\"updatable\":false,\"filterWhenNoPermission\":true"
                 + ",\"ticker\":\"" + chip + "\","
                 + "\"param_island\":{\"islandProperty\":1,\"islandTimeout\":" + (durationMs + 999) / 1000
                 + ",\"bigIslandArea\":{\"imageTextInfoLeft\":{\"type\":1,\"picInfo\":{\"type\":1,\"pic\":\"miui.focus.pic_app\"},"
-                + "\"textInfo\":{\"title\":\"" + chip + "\",\"content\":\"" + safeText + "\",\"useHighLight\":false}},"
+                + "\"textInfo\":{\"title\":\"" + chip + "\",\"content\":\"\",\"useHighLight\":false}},"
                 + "\"picInfo\":{\"type\":1,\"pic\":\"miui.focus.pic_app\"}},"
                 + "\"smallIslandArea\":{\"picInfo\":{\"type\":1,\"pic\":\"miui.focus.pic_app\"}}},"
                 + "\"baseInfo\":{\"title\":\"" + safeTitle + "\",\"content\":\"" + safeText + "\",\"type\":2}}}";

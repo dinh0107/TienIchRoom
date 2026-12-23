@@ -83,10 +83,11 @@ final class IslandNotify {
                 .setSmallIcon(logo)
                 .setLargeIcon(logo)
                 .setContentIntent(tap)
-                .setVisibility(Notification.VISIBILITY_SECRET)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setTimeoutAfter(durationMs);
+                .setTimeoutAfter(durationMs)
+                .setStyle(new Notification.BigTextStyle().bigText(text));
         if (Build.VERSION.SDK_INT >= 36) {
             try {
                 Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class).invoke(builder, true);
@@ -99,7 +100,7 @@ final class IslandNotify {
         notification.extras.putBoolean("android.requestPromotedOngoing", true);
         notification.extras.putCharSequence("android.shortCriticalText", chip);
         if (focusSupported(context)) {
-            notification.extras.putString("miui.focus.param", FixRules.islandParam(title, text, durationMs));
+            notification.extras.putString("miui.focus.param", FixRules.islandParam(title, text, chip, durationMs));
             Bundle pics = new Bundle();
             pics.putParcelable("miui.focus.pic_app", logo);
             notification.extras.putBundle("miui.focus.pics", pics);

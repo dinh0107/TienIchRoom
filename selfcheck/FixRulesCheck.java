@@ -77,6 +77,9 @@ public class FixRulesCheck {
         check(FixRules.islandParam("Test", "Tin", 1100).contains("\"islandTimeout\":2"), "native timeout");
         check(island.contains("\"param_island\""), "island payload");
         check(!island.contains("\"aodTitle\""), "no mirrored message on always-on display");
+        String compact = FixRules.islandParam("Nguyễn Văn An", "Alo bạn ơi", "Zalo", FixRules.ISLAND_MS);
+        check(compact.contains("\"textInfo\":{\"title\":\"Zalo\",\"content\":\"\""), "compact single-line Spotify-style chip");
+        check(compact.contains("\"baseInfo\":{\"title\":\"Nguyễn Văn An\",\"content\":\"Alo bạn ơi\""), "expanded card keeps full text");
         check(island.contains("Đang \\\"giữ\\\""), "island text is escaped");
         check(island.contains("\"islandFirstFloat\":false"), "first show stays on the island");
         check(island.contains("\"enableFloat\":false"), "updates do not open the bubble");
