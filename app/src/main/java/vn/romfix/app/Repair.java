@@ -189,6 +189,22 @@ final class Repair {
             ShizukuShell.runQuiet("cmd appops set " + pkg + " 10008 allow");
             ShizukuShell.runQuiet("cmd appops set " + pkg + " 10053 allow");
         }
+        if (installed("com.android.deskclock")) {
+            String clock = "com.android.deskclock";
+            String milletClock = FixRules.appendUnique(next, clock, ",");
+            if (!milletClock.equals(next)) {
+                ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + milletClock + "'");
+            }
+            ShizukuShell.runQuiet("dumpsys greezer LM add " + clock);
+            ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + clock);
+            ShizukuShell.runQuiet("cmd deviceidle whitelist +" + clock);
+            for (String op : new String[]{"10008", "10021", "10022", "10053",
+                    "SCHEDULE_EXACT_ALARM", "USE_FULL_SCREEN_INTENT", "SYSTEM_ALERT_WINDOW",
+                    "RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND"}) {
+                ShizukuShell.runQuiet("cmd appops set " + clock + " " + op + " allow");
+            }
+            log.append("[o] đã gỡ hạn chế màn hình khóa và nền cho Đồng hồ (báo thức)\n");
+        }
         return log.toString();
     }
 
@@ -307,6 +323,21 @@ final class Repair {
     static void setIsland(Context context, boolean on, boolean floating) {
         prefs(context).edit().putBoolean(KEY_ISLAND, on).putBoolean(KEY_FLOATING, floating).apply();
         NotifyListener.clearIsland(context);
+        if (on) prepareIsland(context.getApplicationContext());
+    }
+
+    private static void prepareIsland(Context context) {
+        if (!ShizukuShell.ready()) return;
+        String self = context.getPackageName();
+        new Thread(() -> {
+            ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + self);
+            ShizukuShell.runQuiet("cmd deviceidle whitelist +" + self);
+            ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
+            if ("xiaomi".equals(oem())) {
+                ShizukuShell.runQuiet("cmd appops set " + self + " 10008 allow");
+                ShizukuShell.runQuiet("cmd appops set " + self + " 10053 allow");
+            }
+        }, "island-prep").start();
     }
 
     static List<String> userTargets(Context context) {
