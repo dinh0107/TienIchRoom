@@ -88,10 +88,14 @@ final class IslandSettings {
         if (awaiting != null) {
             String step = awaiting;
             awaiting = null;
-            boolean granted = Settings.ACTION_MANAGE_OVERLAY_PERMISSION.equals(step)
-                    ? Settings.canDrawOverlays(activity) : NotifyListener.hasAccess(activity);
-            if (granted) finishSetup();
-            else report.accept("Chưa cấp quyền. Hãy bật lại công tắc khi bạn sẵn sàng.");
+            if (Settings.ACTION_APPLICATION_DETAILS_SETTINGS.equals(step)) {
+                finishSetup();
+            } else {
+                boolean granted = Settings.ACTION_MANAGE_OVERLAY_PERMISSION.equals(step)
+                        ? Settings.canDrawOverlays(activity) : NotifyListener.hasAccess(activity);
+                if (granted) finishSetup();
+                else report.accept("Chưa cấp quyền. Hãy bật lại công tắc khi bạn sẵn sàng.");
+            }
         }
         NotifyListener.ensureConnected(activity);
         render();
@@ -126,14 +130,22 @@ final class IslandSettings {
             return;
         }
         String hint = needsListener && Build.VERSION.SDK_INT >= 33
-                ? "\n\nNếu công tắc bị mờ (Restricted Setting), hãy mở Thông tin ứng dụng của Tiện ích ROM và bật “Cho phép cài đặt bị hạn chế” trước."
+                ? "\n\nNếu công tắc bị mờ (Restricted Setting), hãy bấm thử 1 lần vào công tắc đó rồi chọn “Thông tin ứng dụng” để bật “Cho phép cài đặt bị hạn chế”."
                 : "";
-        new AlertDialog.Builder(activity)
+        AlertDialog.Builder dialog = new AlertDialog.Builder(activity)
                 .setTitle("Bật đảo thông báo")
                 .setMessage(activity.getString(R.string.island_access) + hint)
                 .setNegativeButton("Hủy", null)
-                .setPositiveButton("Tiếp tục", (d, w) -> finishSetup())
-                .show();
+                .setPositiveButton("Tiếp tục", (d, w) -> finishSetup());
+        if (needsListener && Build.VERSION.SDK_INT >= 33) {
+            dialog.setNeutralButton("Thông tin ứng dụng", (d, w) -> openAppInfo());
+        }
+        dialog.show();
+    }
+
+    private void openAppInfo() {
+        openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + activity.getPackageName())), Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
     }
 
     private void finishSetup() {
