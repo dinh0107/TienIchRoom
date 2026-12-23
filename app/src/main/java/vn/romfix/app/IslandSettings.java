@@ -48,9 +48,15 @@ final class IslandSettings {
         });
         action.setOnClickListener(v -> {
             if (!active) turnOff();
-            else if (ready.getAsBoolean() && !NotifyListener.test()) {
-                report.accept("Không hiển thị được đảo. Kiểm tra lại quyền thông báo và cửa sổ nổi.");
-                render();
+            else if (ready.getAsBoolean()) {
+                if (!NotifyListener.test()) {
+                    report.accept("Không hiển thị được đảo. Kiểm tra lại quyền thông báo và cửa sổ nổi.");
+                    render();
+                } else if (!Repair.floatingIsland(activity)) {
+                    // HyperOS hides an app's own Live Update island while that app is in foreground.
+                    report.accept("Đã gửi thử đảo hệ thống.");
+                    activity.moveTaskToBack(true);
+                }
             }
         });
     }
