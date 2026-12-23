@@ -8,14 +8,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,14 +21,11 @@ public class NotifyListener extends NotificationListenerService {
     private static NotifyListener live;
     private static final Set<Runnable> stateListeners = new LinkedHashSet<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable next = this::showNext;
-    // Keep only keys. Updates to a queued notification share its place in line.
-    private final Set<String> pending = new LinkedHashSet<>();
-    private final Set<String> ongoing = new LinkedHashSet<>();
+    private final Ranking ranking = new Ranking();
+    private final Runnable expire = this::hideCurrent;
     private FloatingIsland floating;
     private String shownKey;
     private int contentHash;
-    private long shownUntil;
 
     static boolean hasAccess(Context context) {
         ComponentName listener = new ComponentName(context, NotifyListener.class);
@@ -99,12 +93,17 @@ public class NotifyListener extends NotificationListenerService {
         for (Runnable callback : stateListeners) callback.run();
     }
 
-    private void reset() {
-        handler.removeCallbacks(next);
-        pending.clear();
-        ongoing.clear();
+    private void hideCurrent() {
+        handler.removeCallbacks(expire);
         shownKey = null;
-        floating.hide();
+        if (floating != null) floating.hide();
+        IslandNotify.cancel(this);
+    }
+
+    private void reset() {
+        handler.removeCallbacks(expire);
+        shownKey = null;
+        if (floating != null) floating.hide();
     }
 
     static void clearIsland(Context context) {
@@ -124,7 +123,7 @@ public class NotifyListener extends NotificationListenerService {
         return IslandNotify.show(listener, listener.getPackageName(), title, text, null, FixRules.ISLAND_MS);
     }
 
-    // Restore only arrivals from the last five seconds after a process restart.
+    // Restore only the newest arrival from the last five seconds after a process restart.
     private void restoreRecent() {
         StatusBarNotification[] notifications;
         try {
@@ -134,70 +133,39 @@ public class NotifyListener extends NotificationListenerService {
         }
         if (notifications == null) return;
         long now = System.currentTimeMillis();
-        List<StatusBarNotification> recent = new ArrayList<>();
+        StatusBarNotification latest = null;
         for (StatusBarNotification item : notifications) {
-            if (item != null && FixRules.islandRemaining(item.getPostTime(), now) > 0) recent.add(item);
+            if (item == null || FixRules.islandRemaining(item.getPostTime(), now) <= 0 || !eligible(item)) continue;
+            if (latest == null || item.getPostTime() > latest.getPostTime()) latest = item;
         }
-        recent.sort(Comparator.comparingLong(StatusBarNotification::getPostTime));
-        for (StatusBarNotification item : recent) {
-            enqueue(item, FixRules.islandRemaining(item.getPostTime(), now));
-        }
+        if (latest != null) show(latest, FixRules.islandRemaining(latest.getPostTime(), now));
     }
 
     private boolean eligible(StatusBarNotification sbn) {
         if (sbn == null) return false;
         Notification source = sbn.getNotification();
-        return source != null && source.visibility != Notification.VISIBILITY_SECRET
-                && FixRules.mirrorApp(sbn.getPackageName(), getPackageName(), source.flags, sbn.getTag());
+        if (source == null || source.visibility == Notification.VISIBILITY_SECRET) return false;
+        if (!FixRules.mirrorApp(sbn.getPackageName(), getPackageName(), source.flags, sbn.getTag())) return false;
+        Bundle extras = source.extras == null ? Bundle.EMPTY : source.extras;
+        if (extras.containsKey("miui.focus.param")) return false; // Already has its own native HyperIsland.
+        RankingMap map = getCurrentRanking();
+        if (map != null && map.getRanking(sbn.getKey(), ranking)) {
+            if (ranking.isAmbient()) return false;
+            if (Build.VERSION.SDK_INT >= 24 && ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (live != this || !Repair.islandOn(this) || sbn == null) return;
-        enqueue(sbn, FixRules.ISLAND_MS);
-    }
-
-    private void enqueue(StatusBarNotification sbn, long durationMs) {
-        String key = sbn.getKey();
         if (!eligible(sbn)) {
-            remove(key);
+            if (sbn.getKey().equals(shownKey)) hideCurrent();
             return;
         }
-        // Update a visible timer or download in place without restarting its five seconds.
-        boolean persistent = (sbn.getNotification().flags
-                & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
-        if (persistent) {
-            if (!ongoing.add(key) && !key.equals(shownKey)) return;
-        } else {
-            ongoing.remove(key);
-        }
-        if (shownKey == null || (key.equals(shownKey) && !persistent && pending.isEmpty())) {
-            show(sbn, durationMs);
-        } else if (key.equals(shownKey)) {
-            long remaining = shownUntil - SystemClock.elapsedRealtime();
-            if (remaining > 0) show(sbn, remaining);
-        } else {
-            pending.add(key);
-        }
-    }
-
-    private void showNext() {
-        handler.removeCallbacks(next);
-        shownKey = null;
-        if (live != this || !Repair.islandOn(this)) return;
-        while (!pending.isEmpty()) {
-            String key = pending.iterator().next();
-            pending.remove(key);
-            StatusBarNotification[] active;
-            try {
-                active = getActiveNotifications(new String[]{key});
-            } catch (SecurityException | IllegalStateException e) {
-                reset();
-                return;
-            }
-            if (active != null && active.length > 0 && eligible(active[0])
-                    && show(active[0], FixRules.ISLAND_MS)) return;
-        }
+        show(sbn, FixRules.ISLAND_MS);
     }
 
     private boolean show(StatusBarNotification sbn, long durationMs) {
@@ -207,6 +175,7 @@ public class NotifyListener extends NotificationListenerService {
         String title = value(extras.getCharSequence(Notification.EXTRA_TITLE));
         String text = message(extras);
         if (text.isEmpty()) text = value(source.tickerText);
+        if (title.isEmpty() && text.isEmpty()) return false;
         if (title.isEmpty()) title = AppIcons.label(this, pkg);
 
         int hash = 31 * title.hashCode() + text.hashCode();
@@ -217,25 +186,15 @@ public class NotifyListener extends NotificationListenerService {
         if (shown) {
             shownKey = sbn.getKey();
             contentHash = hash;
-            shownUntil = SystemClock.elapsedRealtime() + durationMs;
-            handler.removeCallbacks(next);
-            handler.postDelayed(next, durationMs);
+            handler.removeCallbacks(expire);
+            handler.postDelayed(expire, durationMs);
         }
         return shown;
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
-        if (live == this && sbn != null) remove(sbn.getKey());
-    }
-
-    private void remove(String key) {
-        pending.remove(key);
-        ongoing.remove(key);
-        if (!key.equals(shownKey)) return;
-        floating.hide();
-        IslandNotify.cancel(this);
-        showNext();
+        if (live == this && sbn != null && sbn.getKey().equals(shownKey)) hideCurrent();
     }
 
     private static String message(Bundle extras) {

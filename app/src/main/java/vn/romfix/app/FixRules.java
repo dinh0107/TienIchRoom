@@ -98,10 +98,9 @@ final class FixRules {
 
     static boolean mirrorApp(String pkg, String self, int flags, String tag) {
         if (pkg == null || pkg.isEmpty() || pkg.equals(self)) return false;
-        if ((flags & 0x200) != 0) return false; // FLAG_GROUP_SUMMARY duplicates its children.
-        // Android posts its own alert when our floating window appears.
-        return !("android".equals(pkg) && tag != null
-                && tag.contains("AlertWindowNotification") && tag.endsWith(self));
+        if ("android".equals(pkg) || "com.android.systemui".equals(pkg)) return false;
+        // Skip ongoing/foreground/no-clear system services and group summaries.
+        return (flags & (0x2 | 0x20 | 0x40 | 0x200)) == 0;
     }
 
     static final long ISLAND_MS = 5000;

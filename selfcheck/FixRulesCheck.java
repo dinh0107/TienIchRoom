@@ -67,9 +67,11 @@ public class FixRulesCheck {
         String self = "vn.romfix.app";
         check(FixRules.mirrorApp("org.telegram.messenger", self, 0x10, null), "chat notice");
         check(FixRules.mirrorApp("com.example.calendar", self, 0, null), "app outside guard list");
-        check(FixRules.mirrorApp("android", self, 0, "system"), "Android system notice");
-        check(FixRules.mirrorApp("com.example.music", self, 0x40, null), "foreground service");
-        check(FixRules.mirrorApp("com.example.download", self, 2, null), "ongoing event");
+        check(!FixRules.mirrorApp("android", self, 0, "system"), "skip Android system notice");
+        check(!FixRules.mirrorApp("com.android.systemui", self, 0, null), "skip SystemUI notice");
+        check(!FixRules.mirrorApp("com.example.music", self, 0x40, null), "skip foreground service");
+        check(!FixRules.mirrorApp("com.example.download", self, 2, null), "skip ongoing event");
+        check(!FixRules.mirrorApp("com.milink.service", self, 0x20, null), "skip no-clear service");
         check(!FixRules.mirrorApp(self, self, 0, null), "never mirror the island itself");
         check(!FixRules.mirrorApp("android", self, 2,
                 "com.android.server.wm.AlertWindowNotification - " + self), "avoid overlay feedback");
