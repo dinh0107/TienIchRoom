@@ -63,6 +63,7 @@ final class FixRules {
         if (name.equals("com.android.quicksearchbox")) return "Tìm kiếm";
         if (name.equals("com.miui.gallery")) return "Thư viện";
         if (name.equals("com.miui.securitycenter") || name.equals("com.lbe.security.miui")) return "Bảo mật";
+        if (name.equals("com.miui.packageinstaller")) return "Trình cài đặt";
         if (name.equals("com.miui.weather2")) return "Thời tiết";
         if (name.equals("com.miui.screenrecorder")) return "Ghi màn hình";
         if (name.equals("com.android.deskclock")) return "Đồng hồ";
