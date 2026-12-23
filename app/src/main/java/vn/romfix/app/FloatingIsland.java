@@ -4,11 +4,14 @@ import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.graphics.PixelFormat;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.util.Log;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -28,11 +31,19 @@ final class FloatingIsland {
         windows = context.getSystemService(WindowManager.class);
     }
 
+    private boolean screenVisible() {
+        if (context.getSystemService(PowerManager.class).isInteractive()) return true;
+        // HyperOS sets wakefulness=Hangup (non-interactive) while screen mirroring keeps display ON.
+        DisplayManager dm = context.getSystemService(DisplayManager.class);
+        Display display = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+        return display != null && display.getState() == Display.STATE_ON;
+    }
+
     boolean show(String pkg, String title, String text, PendingIntent tap, long durationMs) {
         hide();
         if (!Settings.canDrawOverlays(context)
                 || context.getSystemService(KeyguardManager.class).isKeyguardLocked()
-                || !context.getSystemService(PowerManager.class).isInteractive()) return false;
+                || !screenVisible()) return false;
         View view = LayoutInflater.from(context).inflate(R.layout.floating_island, null);
         ImageView logo = view.findViewById(R.id.island_icon);
         logo.setImageDrawable(AppIcons.islandLogo(context, pkg));
@@ -53,6 +64,7 @@ final class FloatingIsland {
 
         int type = Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
+        // Stay below StatusBar so the pill is never drawn under status icons or blocked from taps.
         int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
         // Only the built-in test message may appear in screenshots.
         if (!context.getPackageName().equals(pkg)) flags |= WindowManager.LayoutParams.FLAG_SECURE;
@@ -61,16 +73,17 @@ final class FloatingIsland {
                 flags, PixelFormat.TRANSLUCENT);
         params.setTitle(context.getString(R.string.island_title));
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        params.y = Math.round(context.getResources().getDisplayMetrics().density * 6);
+        params.y = Math.round(context.getResources().getDisplayMetrics().density * 4);
         try {
             windows.addView(view, params);
         } catch (WindowManager.BadTokenException | SecurityException | WindowManager.InvalidDisplayException e) {
+            Log.w("FloatingIsland", "Cannot add island window: " + e.getClass().getSimpleName());
             return false;
         }
         pill = view;
         view.setAlpha(0f);
-        view.setTranslationY(-params.y);
-        view.animate().alpha(1f).translationY(0).setDuration(160).start();
+        view.setScaleX(0.7f);
+        view.animate().alpha(1f).scaleX(1f).setDuration(170).start();
         handler.postDelayed(timeout, durationMs);
         return true;
     }

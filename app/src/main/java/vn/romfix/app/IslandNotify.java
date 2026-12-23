@@ -19,6 +19,12 @@ final class IslandNotify {
     private IslandNotify() {}
 
     static boolean supported(Context context) {
+        if (Build.VERSION.SDK_INT >= 36) return true;
+        if (Build.VERSION.SDK_INT < 26) return false;
+        return focusSupported(context);
+    }
+
+    private static boolean focusSupported(Context context) {
         if (Build.VERSION.SDK_INT < 26) return false;
         try {
             return Settings.System.getInt(context.getContentResolver(), "notification_focus_protocol", 0) >= 3;
@@ -27,9 +33,21 @@ final class IslandNotify {
         }
     }
 
+    private static boolean canPostPromoted(Context context) {
+        if (Build.VERSION.SDK_INT < 36) return false;
+        try {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            Object ok = NotificationManager.class.getMethod("canPostPromotedNotifications").invoke(manager);
+            return Boolean.TRUE.equals(ok);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     // Xiaomi's provider performs a remote permission check. Call this on a worker.
     static boolean hasNativeAccess(Context context) {
-        if (!supported(context)) return false;
+        if (canPostPromoted(context)) return true;
+        if (!focusSupported(context)) return false;
         try {
             Bundle extras = new Bundle();
             extras.putString("package", context.getPackageName());
@@ -58,23 +76,30 @@ final class IslandNotify {
                     context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         }
         Icon logo = AppIcons.notificationLogo(context, pkg);
-        String chip = text == null || text.isEmpty() ? title : text;
-        Notification notification = new Notification.Builder(context, CHANNEL)
+        String chip = FixRules.shortText(text == null || text.isEmpty() ? title : text);
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setSmallIcon(R.drawable.ic_logo)
+                .setSmallIcon(logo)
                 .setLargeIcon(logo)
                 .setContentIntent(tap)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setTimeoutAfter(durationMs)
-                .setStyle(new Notification.BigTextStyle().bigText(text))
-                .build();
+                .setStyle(new Notification.BigTextStyle().bigText(text));
+        if (Build.VERSION.SDK_INT >= 36) {
+            try {
+                Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class).invoke(builder, true);
+                Notification.Builder.class.getMethod("setShortCriticalText", String.class).invoke(builder, chip);
+            } catch (Throwable ignored) {
+            }
+        }
+        Notification notification = builder.build();
         // Ask for promotion on systems that support it.
         notification.extras.putBoolean("android.requestPromotedOngoing", true);
-        notification.extras.putCharSequence("android.shortCriticalText", FixRules.shortText(chip));
-        if (supported(context)) {
+        notification.extras.putCharSequence("android.shortCriticalText", chip);
+        if (focusSupported(context)) {
             notification.extras.putString("miui.focus.param", FixRules.islandParam(title, text, durationMs));
             Bundle pics = new Bundle();
             pics.putParcelable("miui.focus.pic_app", logo);

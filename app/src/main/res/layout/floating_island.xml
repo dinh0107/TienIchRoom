@@ -5,33 +5,36 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/island_pill"
-    android:minHeight="52dp"
-    android:paddingStart="13dp"
-    android:paddingEnd="20dp"
-    android:paddingTop="7dp"
-    android:paddingBottom="7dp">
+    android:minHeight="46dp"
+    android:paddingStart="11dp"
+    android:paddingEnd="16dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp">
     <ImageView
         android:id="@+id/island_icon"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
         android:scaleType="fitCenter" />
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:layout_marginStart="10dp">
-        <TextView android:id="@+id/island_title"
+        android:layout_marginStart="9dp">
+        <TextView
+            android:id="@+id/island_title"
             style="@style/Label"
-            android:maxWidth="230dp"
+            android:maxWidth="210dp"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textColor="#FFFFFF" />
-        <TextView android:id="@+id/island_text"
+        <TextView
+            android:id="@+id/island_text"
             style="@style/Note"
-            android:maxWidth="230dp"
+            android:maxWidth="210dp"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textColor="#D5DDF3" />
+            android:textSize="12sp"
+            android:textColor="#C8D2E8" />
     </LinearLayout>
 </LinearLayout>

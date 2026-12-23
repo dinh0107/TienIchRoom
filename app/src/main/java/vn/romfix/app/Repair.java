@@ -128,6 +128,7 @@ final class Repair {
         ShizukuShell.runQuiet("cmd deviceidle whitelist +" + self);
         ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_NOTIFICATIONS");
         ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_PROMOTED_NOTIFICATIONS");
+        ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
         // Listener access belongs to the island setup. Repair must respect a revoked grant.
         for (String pkg : targets(context)) {
             log.append(fixOne(pkg));
@@ -181,6 +182,9 @@ final class Repair {
 
         ShizukuShell.runQuiet("dumpsys greezer IM GMS disable");
         ShizukuShell.runQuiet("dumpsys greezer LM add " + GMS);
+        String self = context.getPackageName();
+        ShizukuShell.runQuiet("cmd appops set " + self + " 10008 allow");
+        ShizukuShell.runQuiet("cmd appops set " + self + " 10053 allow");
         for (String pkg : targets(context)) {
             ShizukuShell.runQuiet("cmd appops set " + pkg + " 10008 allow");
             ShizukuShell.runQuiet("cmd appops set " + pkg + " 10053 allow");
