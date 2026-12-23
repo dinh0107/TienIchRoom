@@ -183,6 +183,7 @@ final class Repair {
         ShizukuShell.runQuiet("dumpsys greezer IM GMS disable");
         ShizukuShell.runQuiet("dumpsys greezer LM add " + GMS);
         String self = context.getPackageName();
+        ShizukuShell.runQuiet("dumpsys greezer LM add " + self);
         ShizukuShell.runQuiet("cmd appops set " + self + " 10008 allow");
         ShizukuShell.runQuiet("cmd appops set " + self + " 10053 allow");
         for (String pkg : targets(context)) {
@@ -332,8 +333,17 @@ final class Repair {
         new Thread(() -> {
             ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + self);
             ShizukuShell.runQuiet("cmd deviceidle whitelist +" + self);
+            ShizukuShell.runQuiet("am set-standby-bucket " + self + " active");
+            ShizukuShell.runQuiet("cmd appops set " + self + " RUN_IN_BACKGROUND allow");
+            ShizukuShell.runQuiet("cmd appops set " + self + " RUN_ANY_IN_BACKGROUND allow");
             ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
             if ("xiaomi".equals(oem())) {
+                String millet = sanitizePkgList(setting("system", "MILLET_NO_RESTRICT_APP"), ",");
+                String next = FixRules.appendUnique(millet, self, ",");
+                if (!next.equals(millet)) {
+                    ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + next + "'");
+                }
+                ShizukuShell.runQuiet("dumpsys greezer LM add " + self);
                 ShizukuShell.runQuiet("cmd appops set " + self + " 10008 allow");
                 ShizukuShell.runQuiet("cmd appops set " + self + " 10053 allow");
             }
