@@ -36,6 +36,12 @@ public class FixRulesCheck {
 
         check(FixRules.validLocalId("dcb24ebe-e202-3a59-bc98-939232b90f04"), "theme id");
         check(!FixRules.validLocalId("theme;reboot"), "injected theme id");
+        String theme = "dcb24ebe-e202-3a59-bc98-939232b90f04";
+        eq(FixRules.themeDetailUri(theme), "ViewLocalResource://view.local.resource#" + theme, "open theme details");
+        check(FixRules.sameTheme(123, "abc", 123, "ABC"), "reuse an imported package");
+        check(!FixRules.sameTheme(123, "abc", 123, "def"), "different theme with the same size");
+        check(!FixRules.sameTheme(123, "abc", 456, ""), "old import size mismatch");
+        check(FixRules.sameTheme(123, "abc", 123, ""), "older metadata without hash");
         check(FixRules.validMtzPath("/sdcard/Download/HyperVN_OS4_VietHoa.mtz"), "mtz path");
         check(!FixRules.validMtzPath("/sdcard/Download/../x.mtz"), "mtz traversal");
         check(!FixRules.validMtzPath("/data/local/tmp/x.mtz"), "mtz outside sdcard");

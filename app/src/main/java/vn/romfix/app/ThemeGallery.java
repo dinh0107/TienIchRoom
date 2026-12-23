@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.view.View;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 
@@ -15,13 +16,13 @@ import java.util.function.Consumer;
 final class ThemeGallery {
     private final Activity activity;
     private final LinearLayout grid;
-    private final Consumer<ThemeFix.Item> apply;
+    private final Consumer<ThemeFix.Item> open;
     private final Consumer<String> report;
 
-    ThemeGallery(Activity activity, LinearLayout grid, Consumer<ThemeFix.Item> apply, Consumer<String> report) {
+    ThemeGallery(Activity activity, LinearLayout grid, Consumer<ThemeFix.Item> open, Consumer<String> report) {
         this.activity = activity;
         this.grid = grid;
-        this.apply = apply;
+        this.open = open;
         this.report = report;
     }
 
@@ -57,7 +58,11 @@ final class ThemeGallery {
                             }
                         });
                         ((android.widget.TextView) cell.findViewById(R.id.theme_title)).setText(item.title);
-                        cell.setOnClickListener(v -> preview(item));
+                        cell.setOnClickListener(v -> open.accept(item));
+                        cell.setOnLongClickListener(v -> {
+                            preview(item);
+                            return true;
+                        });
                         row.addView(cell);
                     }
                     if (items.size() % 2 == 1) {
@@ -75,17 +80,19 @@ final class ThemeGallery {
     }
 
     private void preview(ThemeFix.Item item) {
-        Dialog dialog = DetailDialog.create(activity, item.title, activity.getString(R.string.theme_note));
+        Dialog dialog = DetailDialog.create(activity, item.title,
+                activity.getString(R.string.theme_note));
         LinearLayout shots = dialog.findViewById(R.id.shots);
         int height = Math.min(dp(420), Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.48f));
         View preview = dialog.findViewById(R.id.preview);
         preview.setVisibility(View.VISIBLE);
         preview.getLayoutParams().height = height + dp(12);
-        View applyButton = dialog.findViewById(R.id.apply);
-        applyButton.setVisibility(View.VISIBLE);
-        applyButton.setOnClickListener(v -> {
+        Button openButton = dialog.findViewById(R.id.apply);
+        openButton.setText(R.string.theme_open);
+        openButton.setVisibility(View.VISIBLE);
+        openButton.setOnClickListener(v -> {
             dialog.dismiss();
-            apply.accept(item);
+            open.accept(item);
         });
         dialog.show();
         new Thread(() -> {

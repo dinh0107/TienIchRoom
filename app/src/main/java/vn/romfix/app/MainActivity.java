@@ -162,11 +162,11 @@ public class MainActivity extends Activity {
                     showResult("Hãy chọn Ngôn ngữ trong Cài đặt hệ thống.");
                 }
             });
-        } else if (ThemeFix.hasBundledFont(this)) {
-            importMtz.setText("Cài font SF Pro iOS");
-            importMtz.setOnClickListener(v -> runProgress("Cài font SF Pro iOS",
-                    p -> ThemeFix.installFont(this, p)));
         } else {
+            Button language = findViewById(R.id.theme_language);
+            language.setVisibility(View.VISIBLE);
+            language.setOnClickListener(v -> runProgress(getString(R.string.theme_language),
+                    p -> Repair.applyLocale(this, p)));
             importMtz.setOnClickListener(v -> pickDownloadMtz());
         }
         findViewById(R.id.refresh).setOnClickListener(v -> {
@@ -322,7 +322,7 @@ public class MainActivity extends Activity {
         }
         if (!loadedThemes) {
             loadedThemes = true;
-            new ThemeGallery(this, themes, this::applyTheme, this::showResult).load();
+            new ThemeGallery(this, themes, this::openTheme, this::showResult).load();
         }
         if (!requestedNotificationPermission && Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -370,7 +370,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 Dialog dialog = DetailDialog.create(this, "Chọn file .mtz",
-                        "Chạm để nhập và áp dụng font/chủ đề từ thư mục Download.");
+                        "Chọn gói để mở trong Chủ đề Xiaomi rồi nhấn Áp dụng.");
                 LinearLayout list = dialog.findViewById(R.id.details);
                 for (String path : files) {
                     String name = path.substring(path.lastIndexOf('/') + 1);
@@ -381,7 +381,7 @@ public class MainActivity extends Activity {
                     lp.topMargin = dp(8);
                     item.setOnClickListener(v -> {
                         dialog.dismiss();
-                        runProgress("Cài " + name, p -> ThemeFix.installFile(path, p));
+                        runProgress("Mở " + name, p -> ThemeFix.openFile(path, p));
                     });
                     list.addView(item, lp);
                 }
@@ -415,8 +415,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void applyTheme(ThemeFix.Item item) {
-        runProgress("Việt hóa & áp dụng chủ đề", p -> ThemeFix.install(this, item.asset, p));
+    private void openTheme(ThemeFix.Item item) {
+        runProgress(item.title, p -> ThemeFix.openTheme(this, item.asset, p));
     }
 
     private void refreshDeveloperStatus() {
@@ -862,12 +862,19 @@ public class MainActivity extends Activity {
                 text = work.run(update);
             } catch (Throwable t) {
                 text = t.getMessage() == null ? t.toString() : t.getMessage();
+                // The Xiaomi picker can still be covering the in-app error banner.
+                String error = text;
+                runOnUiThread(() -> {
+                    if (dialog.isShowing() && !dialog.getWindow().getDecorView().hasWindowFocus()) {
+                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                    }
+                });
             }
             String shown = text;
             runOnUiThread(() -> {
                 if (dialog.isShowing()) dialog.dismiss();
                 if (isDestroyed()) return;
-                showResult(shown);
+                if (!shown.isEmpty()) showResult(shown);
                 paintGuard();
                 renderTargets();
                 if (appsLoaded) renderAvailable(loadedApps);

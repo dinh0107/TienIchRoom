@@ -48,10 +48,13 @@
     <string name="dev_turning_off">Đang tắt…</string>
     <string name="dev_failed">Chưa tắt được tùy chọn nhà phát triển.</string>
     <string name="theme_title">Chủ đề Việt hóa</string>
-    <string name="theme_help">Chọn một chủ đề để xem trước.</string>
+    <string name="theme_help">Chạm để mở chủ đề, nhấn giữ để xem trước. Lần đầu, hãy đợi app tự nhập gói rồi nhấn Áp dụng trong Chủ đề Xiaomi.</string>
+    <string name="theme_language">Chuyển máy và ứng dụng sang tiếng Việt</string>
+    <string name="theme_open">Mở chủ đề</string>
+    <string name="theme_import_file">Nhập tệp .mtz từ Download</string>
     <string name="language_help">Máy này thiếu trình nhập chủ đề MTZ của Xiaomi. Bạn có thể chọn tiếng Việt nếu hệ thống hỗ trợ.</string>
     <string name="language_settings">Mở cài đặt ngôn ngữ</string>
-    <string name="theme_note">Khi áp dụng, máy sẽ chuyển sang tiếng Việt.</string>
+    <string name="theme_note">Lần đầu mở, hãy giữ màn hình bật để app tự nhập gói. Khi thấy đúng chủ đề, nhấn Áp dụng.</string>
     <string name="apply">Áp dụng</string>
     <string name="close">Đóng</string>
     <string name="notify_help">Giữ nền tự bật khi bạn sửa thông báo hoặc thêm ứng dụng.</string>

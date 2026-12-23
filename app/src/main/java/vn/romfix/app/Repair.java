@@ -18,7 +18,6 @@ final class Repair {
     static final String PREFS = "vn_rom_fix";
     static final String KEY_TARGETS = "targets";
     static final String KEY_GUARD = "guard";
-    static final String KEY_THEME = "theme";
     static final String KEY_ISLAND = "island";
     private static final String KEY_FLOATING = "island_floating";
     static final String GMS = "com.google.android.gms";

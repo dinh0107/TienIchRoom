@@ -24,6 +24,17 @@ final class FixRules {
         return id != null && id.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     }
 
+    static String themeDetailUri(String id) {
+        if (!validLocalId(id)) throw new IllegalArgumentException("Mã chủ đề không hợp lệ.");
+        return "ViewLocalResource://view.local.resource#" + id;
+    }
+
+    static boolean sameTheme(long size, String hash, long importedSize, String importedHash) {
+        if (size <= 0 || size != importedSize) return false;
+        // Older Themes versions may omit the archive checksum.
+        return importedHash.isEmpty() || hash.equalsIgnoreCase(importedHash);
+    }
+
     static boolean validMtzPath(String path) {
         return path != null
                 && path.startsWith("/sdcard/")

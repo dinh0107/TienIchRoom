@@ -10,10 +10,11 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
+import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,6 +27,8 @@ final class ThemeFix {
     };
     private static final String META =
             "/sdcard/Android/data/com.android.thememanager/files/MIUI/theme/.data/meta/theme";
+    private static final String FOLDER = "00-TienIchROM";
+    private static final String DOWNLOAD = "/sdcard/Download/" + FOLDER + "/";
     private static final Pattern BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
 
     private ThemeFix() {}
@@ -61,47 +64,10 @@ final class ThemeFix {
         return out;
     }
 
-    static String install(Context context, String asset, BiConsumer<Integer, String> progress) throws Exception {
-        Repair.applyLocale(context, progress);
-        if (progress != null) progress.accept(62, "Đang chuẩn bị gói chủ đề…");
-        String staged = stage(context, asset);
-        if (progress != null) progress.accept(75, "Đang nhập chủ đề vào máy…");
-        String id = findImported(sizeOf(staged));
-        if (!FixRules.validLocalId(id)) id = importMtz(staged);
-        if (!FixRules.validLocalId(id)) throw new IllegalStateException("Chưa nhập được theme");
-        if (progress != null) progress.accept(90, "Đang áp dụng chủ đề…");
-        apply(id);
-        Repair.prefs(context).edit().putString(Repair.KEY_THEME, id).apply();
-        ShizukuShell.runQuiet("rm -f " + staged);
-        if (progress != null) progress.accept(100, "Hoàn tất.");
-        return "Đã cài theme và tiếng Việt.";
-    }
-
-    static final String FONT_ASSET = "sf_pro_ios.mtz";
-
-    static boolean hasBundledFont(Context context) {
-        try (InputStream ignored = context.getAssets().open(FONT_ASSET)) {
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    static String installFont(Context context, BiConsumer<Integer, String> progress) throws Exception {
-        if (progress != null) progress.accept(20, "Đang giải nén font SF Pro iOS…");
-        String staged = stage(context, FONT_ASSET);
-        try {
-            if (progress != null) progress.accept(55, "Đang nhập font vào Chủ đề…");
-            String id = findImported(sizeOf(staged));
-            if (!FixRules.validLocalId(id)) id = importMtz(staged);
-            if (!FixRules.validLocalId(id)) throw new IllegalStateException("Chưa nhập được font");
-            if (progress != null) progress.accept(85, "Đang áp dụng font…");
-            apply(id);
-            if (progress != null) progress.accept(100, "Hoàn tất.");
-            return "Đã cài font SF Pro iOS.";
-        } finally {
-            ShizukuShell.runQuiet("rm -f " + staged);
-        }
+    static String openTheme(Context context, String asset,
+                            BiConsumer<Integer, String> progress) throws Exception {
+        if (progress != null) progress.accept(1, "Đang chuẩn bị chủ đề…");
+        return openFile(stage(context, asset), progress);
     }
 
     static List<String> listDownloads() {
@@ -114,18 +80,21 @@ final class ThemeFix {
         return out;
     }
 
-    static String installFile(String path, BiConsumer<Integer, String> progress) {
-        if (!FixRules.validMtzPath(path) || sizeOf(path) <= 0) {
-            throw new IllegalArgumentException("Không đọc được file .mtz");
+    static String openFile(String path, BiConsumer<Integer, String> progress) throws Exception {
+        if (!FixRules.validMtzPath(path)) throw new IllegalArgumentException("Đường dẫn chủ đề không hợp lệ.");
+        if (progress != null) progress.accept(35, "Đang tìm chủ đề trên máy…");
+        return openLocal(importMtz(path), progress);
+    }
+
+    static String openLocal(String id, BiConsumer<Integer, String> progress) throws Exception {
+        if (progress != null) progress.accept(90, "Đang mở Chủ đề Xiaomi…");
+        String result = ShizukuShell.run("am start -W -a android.intent.action.VIEW -p com.android.thememanager"
+                + " -d '" + FixRules.themeDetailUri(id) + "'");
+        if (!result.contains("Status: ok") || result.contains("Error:")) {
+            throw new IllegalStateException("Không mở được trang chủ đề trên máy này.");
         }
-        if (progress != null) progress.accept(35, "Đang nhập file .mtz…");
-        String id = findImported(sizeOf(path));
-        if (!FixRules.validLocalId(id)) id = importMtz(path);
-        if (!FixRules.validLocalId(id)) throw new IllegalStateException("Chưa nhập được file .mtz");
-        if (progress != null) progress.accept(80, "Đang áp dụng…");
-        apply(id);
-        if (progress != null) progress.accept(100, "Hoàn tất.");
-        return "Đã áp dụng " + path.substring(path.lastIndexOf('/') + 1) + ".";
+        if (progress != null) progress.accept(100, "Đã mở chủ đề.");
+        return "Đã mở trang chủ đề trong Chủ đề Xiaomi.";
     }
 
     static List<byte[]> previews(Context context, String asset) throws Exception {
@@ -153,15 +122,14 @@ final class ThemeFix {
             }
         }
         String title = FixRules.themeTitle(xml);
-        // shortcut: two Lemon mtz share the same title, glass needs a distinct list label
-        if (asset.equals("lemon_glass.mtz")) title = "Lemon bluery kính";
         if (title.isEmpty()) title = asset;
+        if (asset.equals("lemon_glass.mtz")) title = "Lemon bluery kính";
         List<byte[]> shots = previews(context, asset);
         return new Item(asset, title, shots.isEmpty() ? null : shots.get(0));
     }
 
     private static boolean previewName(String name) {
-        String lower = name.toLowerCase();
+        String lower = name.toLowerCase(Locale.ROOT);
         return name.startsWith("preview/")
                 && (lower.endsWith(".jpg") || lower.endsWith(".png") || lower.endsWith(".webp"))
                 && !lower.contains("2x3") && !lower.contains("4x3");
@@ -183,7 +151,7 @@ final class ThemeFix {
     }
 
     private static int previewRank(String asset, String name) {
-        String lower = name.toLowerCase();
+        String lower = name.toLowerCase(Locale.ROOT);
         // The two Lemon themes use the same lock screen.
         if ("lemon_glass.mtz".equals(asset) && lower.contains("launcher_0")) return 0;
         if (lower.contains("cover") || lower.endsWith("preview_0.jpg")) return 1;
@@ -195,111 +163,145 @@ final class ThemeFix {
     }
 
     private static String stage(Context context, String asset) throws Exception {
-        File dir = context.getExternalFilesDir(null);
-        if (dir == null) throw new IllegalStateException("Không ghi được theme trong app");
-        File out = new File(dir, asset);
-        try (InputStream in = context.getAssets().open(asset);
-             FileOutputStream fos = new FileOutputStream(out)) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) fos.write(buf, 0, n);
+        File dir = context.getExternalCacheDir();
+        if (dir == null) throw new IOException("Không có bộ nhớ tạm để chuẩn bị chủ đề.");
+        File out = File.createTempFile("theme-", ".mtz", dir);
+        String staged = DOWNLOAD + asset;
+        try {
+            try (InputStream theme = context.getAssets().open(asset);
+                 FileOutputStream fos = new FileOutputStream(out)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = theme.read(buf)) > 0) fos.write(buf, 0, n);
+            }
+            String source = "'" + out.getAbsolutePath() + "'";
+            ShizukuShell.run("mkdir -p " + DOWNLOAD);
+            // Preserve existing files and reuse the same copy on the next tap.
+            if (sizeOf(staged) >= 0) {
+                if (identical(source, staged)) return staged;
+                String suffix = archiveHash(out.getAbsolutePath()).substring(0, 12);
+                staged = DOWNLOAD + asset.replace(".mtz", "-" + suffix + ".mtz");
+            }
+            ShizukuShell.run("cp -n " + source + " " + staged);
+            if (out.length() == 0 || !identical(source, staged)) throw new IOException("Không chép đủ gói chủ đề vào Download.");
+            return staged;
+        } finally {
+            out.delete();
         }
-        String staged = "/sdcard/Download/" + UUID.randomUUID().toString().substring(0, 8) + "-" + asset;
-        String copied = ShizukuShell.run("cp '" + out.getAbsolutePath() + "' " + staged);
-        if (sizeOf(staged) <= 0) {
-            throw new IllegalStateException(copied.isEmpty() ? "Không đưa được theme ra để cài" : copied);
-        }
-        return staged;
+    }
+
+    private static boolean identical(String source, String staged) {
+        return "same".equals(ShizukuShell.runQuiet("cmp -s " + source + " " + staged + " && echo same"));
+    }
+
+    private static String archiveHash(String path) {
+        String hash = ShizukuShell.runQuiet("sha1sum '" + path + "' | cut -d' ' -f1");
+        if (!hash.matches("[a-fA-F0-9]{40}")) throw new IllegalStateException("Không xác định được gói chủ đề.");
+        return hash;
     }
 
     private static String importMtz(String path) {
         long size = sizeOf(path);
+        if (size <= 0) throw new IllegalArgumentException("Không đọc được tệp .mtz.");
+        String hash = archiveHash(path);
+        String existing = findImported(size, hash);
+        if (existing != null) return existing;
         String file = path.substring(path.lastIndexOf('/') + 1);
-        ShizukuShell.runQuiet("am start -n com.android.thememanager/.activity.ThemeTabActivity");
-        sleep(1500);
-        if (!tapText("Nhập") && !tapText("Import")) {
-            throw new IllegalStateException("Không mở được nút nhập theme");
+        // An existing theme detail page can otherwise stay on top of the library.
+        ShizukuShell.runQuiet("am start -W --activity-clear-top -n com.android.thememanager/.activity.ThemeTabActivity");
+        if (!tapImport()) {
+            sleep(500);
+            if (!tapImport()) throw new IllegalStateException("Không mở được nút nhập chủ đề.");
         }
-        sleep(2000);
-        if (!tapWhenVisible("Download")) {
-            throw new IllegalStateException("Không mở được thư mục Download");
+        sleep(500);
+        if (!selectFile(file, path.startsWith(DOWNLOAD))) {
+            throw new IllegalStateException("Không tự chọn được gói chủ đề. Hãy giữ màn hình bật và thử lại.");
         }
-        sleep(800);
-        if (!tapWhenVisible(file)) throw new IllegalStateException("Không thấy file theme trong app");
         for (int i = 0; i < 20; i++) {
             sleep(1000);
-            String id = findImported(size);
-            if (FixRules.validLocalId(id)) return id;
+            String id = findImported(size, hash);
+            if (id != null) return id;
         }
-        throw new IllegalStateException("Nhập theme quá lâu");
+        throw new IllegalStateException("Chủ đề Xiaomi chưa xác nhận gói đã nhập. Hãy thử lại.");
     }
 
-    private static void apply(String id) {
-        ShizukuShell.runQuiet("am start -a android.intent.action.VIEW -d ViewLocalResource://view.local.resource#" + id);
-        for (int i = 0; i < 12; i++) {
-            sleep(700);
-            if (tapId("operation_btn_2") || tapText("Apply") || tapText("Áp dụng")) {
-                sleep(2500);
-                return;
-            }
-        }
-        throw new IllegalStateException("Không thấy nút áp dụng theme");
-    }
-
-    private static String findImported(long size) {
-        String names = ShizukuShell.runQuiet("ls " + META);
-        for (String name : names.split("\n")) {
-            name = name.trim();
+    private static List<JSONObject> localThemes() {
+        List<JSONObject> themes = new ArrayList<>();
+        for (String file : ShizukuShell.runQuiet("ls " + META).split("\n")) {
+            String name = file.trim();
             if (!name.endsWith(".mrm")) continue;
             String id = name.substring(0, name.length() - 4);
             if (!FixRules.validLocalId(id)) continue;
-            String raw = ShizukuShell.runQuiet("cat " + META + "/" + name);
             try {
-                JSONObject meta = new JSONObject(raw);
-                // Size must match. A same-title import can be an older file without the Vietnamese overlay.
-                if (size > 0 && meta.optLong("size") == size) return id;
-            } catch (Exception ignored) {
+                JSONObject meta = new JSONObject(ShizukuShell.runQuiet("cat " + META + "/" + name));
+                if (id.equals(meta.optString("localId"))) themes.add(meta);
+            } catch (org.json.JSONException ignored) {
+                // Xiaomi may still be writing this entry during import.
             }
         }
-        return "";
+        return themes;
     }
 
-    private static boolean tapText(String text) {
-        return tapNode("text=\"" + text + "\"") || tapNode("content-desc=\"" + text + "\"");
-    }
-
-    private static boolean tapWhenVisible(String text) {
-        // Download is already on the first picker screen. Swiping first can push it away.
-        for (int i = 0; i < 10; i++) {
-            if (tapText(text)) return true;
-            sleep(600);
+    private static String findImported(long size, String hash) {
+        for (JSONObject meta : localThemes()) {
+            if (FixRules.sameTheme(size, hash, meta.optLong("size"), meta.optString("hash"))) {
+                return meta.optString("localId");
+            }
         }
-        for (int i = 0; i < 8; i++) {
-            ShizukuShell.runQuiet("input swipe 600 1900 600 700 250");
-            sleep(500);
-            if (tapText(text)) return true;
+        return null;
+    }
+
+    private static boolean tapImport() {
+        String id = "resource-id=\"com.android.thememanager:id/import_btn\"";
+        String nodes = matchingNodes("grep -F 'package=\"com.android.thememanager\"'"
+                + " | grep -F -e '" + id + "' -e '\"Nhập\"' -e '\"Import\"' -e '\"导入\"'");
+        return tap(nodes, id) || tapLabel(nodes, "Nhập") || tapLabel(nodes, "Import") || tapLabel(nodes, "导入");
+    }
+
+    private static boolean selectFile(String file, boolean inFolder) {
+        // The picker can reopen at storage root, Download or the last folder.
+        boolean openedDownloads = false;
+        boolean openedFolder = false;
+        for (int i = 0; i < 9; i++) {
+            String nodes = matchingNodes("grep -E 'package=\"(com.android.fileexplorer|com.android.documentsui|com.google.android.documentsui)\"'"
+                    + " | grep -F -e '\"" + file + "\"' -e '\"" + FOLDER + "\"' -e '\"Download\"'"
+                    + " -e '\"Downloads\"' -e '\"Tải xuống\"' -e '\"下载\"'");
+            if (tapLabel(nodes, file)) return true;
+            if (inFolder && !openedFolder && tapLabel(nodes, FOLDER)) {
+                openedFolder = true;
+            } else if (!openedFolder && !openedDownloads && (tapLabel(nodes, "Download")
+                    || tapLabel(nodes, "Downloads") || tapLabel(nodes, "Tải xuống") || tapLabel(nodes, "下载"))) {
+                openedDownloads = true;
+            } else if (i > 0 && i < 8) {
+                String current = ShizukuShell.runQuiet("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -1");
+                if (!current.contains("com.android.fileexplorer/") && !current.contains(".documentsui/")) return false;
+                String size = ShizukuShell.runQuiet("wm size | tail -1 | awk '{print $NF}'");
+                if (!size.matches("[0-9]{2,5}x[0-9]{2,5}")) return false;
+                int x = Integer.parseInt(size.split("x")[0]) / 2;
+                int h = Integer.parseInt(size.split("x")[1]);
+                ShizukuShell.runQuiet("input swipe " + x + " " + h * 3 / 4 + " " + x + " " + h / 4 + " 300");
+            }
+            sleep(400);
         }
         return false;
     }
 
-    private static boolean tapId(String id) {
-        return tapNode("resource-id=\"com.android.thememanager:id/" + id + "\"");
+    private static boolean tapLabel(String nodes, String text) {
+        return tap(nodes, "text=\"" + text + "\"") || tap(nodes, "content-desc=\"" + text + "\"");
     }
 
-    private static boolean tapNode(String needle) {
-        ShizukuShell.runQuiet("uiautomator dump /data/local/tmp/vnromfix-ui.xml");
-        // Full picker dumps exceed the shell pipe; keep only the matching node.
-        String node = ShizukuShell.runQuiet(
-                "tr '>' '\\n' < /data/local/tmp/vnromfix-ui.xml | grep -F '"
-                        + needle.replace("'", "") + "'");
-        return tap(node, needle);
+    private static String matchingNodes(String filter) {
+        // ADB and Shizuku may lack a terminal. Never reuse an earlier screen dump.
+        return ShizukuShell.runQuiet("ui=$(mktemp /data/local/tmp/romfix.XXXXXX) && { "
+                + "uiautomator dump \"$ui\" >/dev/null && tr '>' '\\n' < \"$ui\" | " + filter
+                + "; rm \"$ui\"; }");
     }
 
     private static boolean tap(String xml, String needle) {
         int at = xml.indexOf(needle);
         if (at < 0) return false;
         int start = xml.lastIndexOf("<node", at);
-        int end = xml.indexOf(">", at);
+        int end = xml.indexOf('\n', at);
         if (end < 0) end = xml.length();
         if (start < 0) return false;
         Matcher m = BOUNDS.matcher(xml.substring(start, end));
