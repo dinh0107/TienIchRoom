@@ -75,12 +75,8 @@ final class AppUpdate {
             String tag = json.optString("tag_name", "").trim();
             if (!FixRules.isNewerVersion(current, tag)) return null;
             String apkUrl = findApkUrl(json);
-            if (apkUrl != null) {
-                return new Release(tag, apkUrl, true, json.optString("body", "").trim());
-            }
-            String htmlUrl = json.optString("html_url", "").trim();
-            if (!FixRules.validUpdateUrl(htmlUrl)) return null;
-            return new Release(tag, htmlUrl, false, json.optString("body", "").trim());
+            if (apkUrl == null) return null;
+            return new Release(tag, apkUrl);
         } catch (Exception e) {
             return null;
         } finally {
@@ -117,22 +113,14 @@ final class AppUpdate {
 
     private static void showPrompt(Activity activity, String current, Release release) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        StringBuilder message = new StringBuilder(
-                activity.getString(R.string.update_message, current, release.version));
-        if (!release.notes.isEmpty()) message.append("\n\n").append(release.notes);
         Dialog[] holder = new Dialog[1];
         holder[0] = DetailDialog.confirm(
                 activity,
                 activity.getString(R.string.update_title, release.version),
-                message.toString(),
+                activity.getString(R.string.update_message, current, release.version),
                 activity.getString(R.string.update_later),
                 activity.getString(R.string.update_now),
                 v -> {
-                    if (!release.isApk) {
-                        holder[0].dismiss();
-                        openInBrowser(activity, release.url);
-                        return;
-                    }
                     if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
                         Toast.makeText(activity, R.string.update_permission, Toast.LENGTH_LONG).show();
                         try {
@@ -269,25 +257,13 @@ final class AppUpdate {
         }, "app-update-dl").start();
     }
 
-    private static void openInBrowser(Activity activity, String url) {
-        try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(activity, R.string.update_no_browser, Toast.LENGTH_SHORT).show();
-        }
-    }
-
     private static final class Release {
         final String version;
         final String url;
-        final boolean isApk;
-        final String notes;
 
-        Release(String version, String url, boolean isApk, String notes) {
+        Release(String version, String url) {
             this.version = version;
             this.url = url;
-            this.isApk = isApk;
-            this.notes = notes;
         }
     }
 }

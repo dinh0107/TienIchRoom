@@ -83,11 +83,10 @@ final class IslandNotify {
                 .setSmallIcon(logo)
                 .setLargeIcon(logo)
                 .setContentIntent(tap)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setVisibility(Notification.VISIBILITY_SECRET)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setTimeoutAfter(durationMs)
-                .setStyle(new Notification.BigTextStyle().bigText(text));
+                .setTimeoutAfter(durationMs);
         if (Build.VERSION.SDK_INT >= 36) {
             try {
                 Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class).invoke(builder, true);

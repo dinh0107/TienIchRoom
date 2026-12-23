@@ -3,6 +3,7 @@ package vn.romfix.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.LocaleList;
 
 import java.lang.reflect.Method;
@@ -11,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 final class Repair {
     static final String PREFS = "vn_rom_fix";
@@ -32,13 +34,13 @@ final class Repair {
 
     static List<String> targets(Context context) {
         LinkedHashSet<String> out = new LinkedHashSet<>();
-        out.add(GMS);
+        if (installed(GMS)) out.add(GMS);
         if (installed(GSF)) out.add(GSF);
         if (installed(VENDING)) out.add(VENDING);
         String raw = prefs(context).getString(KEY_TARGETS, defaultTargets());
         for (String pkg : raw.split("\n")) {
             pkg = pkg.trim();
-            if (FixRules.validPkg(pkg)) out.add(pkg);
+            if (!GMS.equals(pkg) && FixRules.validPkg(pkg)) out.add(pkg);
         }
         return new ArrayList<>(out);
     }
@@ -88,7 +90,12 @@ final class Repair {
     }
 
     static String applyLocale(Context context) {
+        return applyLocale(context, null);
+    }
+
+    static String applyLocale(Context context, BiConsumer<Integer, String> progress) {
         StringBuilder log = new StringBuilder();
+        if (progress != null) progress.accept(5, "Đang đổi ngôn ngữ hệ thống…");
         ShizukuShell.runQuiet("settings put system system_locales " + LOCALE + ",en-US");
 
         String pkg = context.getPackageName();
@@ -103,12 +110,19 @@ final class Repair {
 
         int sdk = parseInt(prop("ro.build.version.sdk"));
         if (sdk >= 33) {
+            List<String> apps = localePackages();
+            int total = Math.max(1, apps.size());
             int ok = 0;
-            for (String app : localePackages()) {
+            for (int i = 0; i < apps.size(); i++) {
+                String app = apps.get(i);
                 if (app.equals(pkg)) continue;
                 String result = ShizukuShell.runQuiet(
                         "cmd locale set-app-locales " + app + " --user 0 --locales " + LOCALE);
                 if (result.isEmpty() || !result.toLowerCase(Locale.US).contains("error")) ok++;
+                if (progress != null && (i % 5 == 0 || i == apps.size() - 1)) {
+                    int pct = 10 + (int) ((i + 1) * 45L / total);
+                    progress.accept(pct, "Đang Việt hóa ứng dụng (" + (i + 1) + "/" + total + ")…");
+                }
             }
             log.append("Đã đặt tiếng Việt cho ").append(ok).append(" app.\n");
         }
@@ -117,26 +131,46 @@ final class Repair {
     }
 
     static String repairNotify(Context context) {
+        return repairNotify(context, null);
+    }
+
+    static String repairNotify(Context context, BiConsumer<Integer, String> progress) {
         StringBuilder log = new StringBuilder();
         String oem = oem();
         log.append("Sửa thông báo trên ROM ").append(oem).append('\n');
-        if ("xiaomi".equals(oem)) log.append(fixXiaomi(context));
-        if ("coloros".equals(oem)) log.append(fixColoros());
+        if (progress != null) progress.accept(10, "Đang tối ưu cài đặt ROM " + oem + "…");
+        List<String> list = targets(context);
+        if ("xiaomi".equals(oem)) log.append(fixXiaomi(context, list));
+        if ("coloros".equals(oem) && list.contains(GMS)) log.append(fixColoros());
 
         String self = context.getPackageName();
         ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + self);
         ShizukuShell.runQuiet("cmd deviceidle whitelist +" + self);
-        ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_NOTIFICATIONS");
-        ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_PROMOTED_NOTIFICATIONS");
-        ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
+        if (Build.VERSION.SDK_INT >= 33) {
+            ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_NOTIFICATIONS");
+        }
+        if (IslandNotify.supported(context)) {
+            ShizukuShell.runQuiet("pm grant " + self + " android.permission.POST_PROMOTED_NOTIFICATIONS");
+            ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
+        }
         // Listener access belongs to the island setup. Repair must respect a revoked grant.
-        for (String pkg : targets(context)) {
+        int total = Math.max(1, list.size());
+        for (int i = 0; i < list.size(); i++) {
+            String pkg = list.get(i);
+            if (progress != null) {
+                int pct = 20 + (int) ((i + 1) * 70L / total);
+                progress.accept(pct, "Đang sửa " + AppIcons.label(context, pkg) + " (" + (i + 1) + "/" + total + ")…");
+            }
             log.append(fixOne(pkg));
         }
-        ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.GCM_RECONNECT");
-        ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.MCS_HEARTBEAT");
-        ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.GTALK_HEARTBEAT");
-        log.append("[o] đã gửi tín hiệu đánh thức kênh đẩy Google\n");
+        if (list.contains(GMS)) {
+            if (progress != null) progress.accept(95, "Đang đánh thức kênh đẩy Google…");
+            ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.GCM_RECONNECT");
+            ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.MCS_HEARTBEAT");
+            ShizukuShell.runQuiet("am broadcast -a com.google.android.intent.action.GTALK_HEARTBEAT");
+            log.append("[o] đã gửi tín hiệu đánh thức kênh đẩy Google\n");
+        }
+        if (progress != null) progress.accept(100, "Hoàn tất.");
         log.append(status(context));
         return log.toString().trim();
     }
@@ -161,11 +195,11 @@ final class Repair {
         return out;
     }
 
-    private static String fixXiaomi(Context context) {
+    private static String fixXiaomi(Context context, List<String> list) {
         StringBuilder log = new StringBuilder();
         String millet = sanitizePkgList(setting("system", "MILLET_NO_RESTRICT_APP"), ",");
         String next = FixRules.appendUnique(millet, context.getPackageName(), ",");
-        for (String pkg : targets(context)) next = FixRules.appendUnique(next, pkg, ",");
+        for (String pkg : list) next = FixRules.appendUnique(next, pkg, ",");
         if (!next.equals(millet)) {
             ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + next + "'");
             log.append("[o] đã đưa app bảo vệ vào danh sách không hạn chế của HyperOS\n");
@@ -173,20 +207,22 @@ final class Repair {
             log.append("[o] danh sách không hạn chế đã đủ\n");
         }
 
-        String night = setting("system", "com.miui.game.allowlist");
-        String nightNext = FixRules.appendUnique(night, GMS, "_");
-        if (!nightNext.equals(night == null ? "" : night) && nightNext.indexOf('\'') < 0) {
-            ShizukuShell.runQuiet("settings put system com.miui.game.allowlist '" + nightNext + "'");
-            log.append("[o] đã thêm GMS vào danh sách bảo vệ ban đêm\n");
+        if (list.contains(GMS)) {
+            String night = setting("system", "com.miui.game.allowlist");
+            String nightNext = FixRules.appendUnique(night, GMS, "_");
+            if (!nightNext.equals(night) && nightNext.indexOf('\'') < 0) {
+                ShizukuShell.runQuiet("settings put system com.miui.game.allowlist '" + nightNext + "'");
+                log.append("[o] đã thêm GMS vào danh sách bảo vệ ban đêm\n");
+            }
+            ShizukuShell.runQuiet("dumpsys greezer IM GMS disable");
+            ShizukuShell.runQuiet("dumpsys greezer LM add " + GMS);
         }
 
-        ShizukuShell.runQuiet("dumpsys greezer IM GMS disable");
-        ShizukuShell.runQuiet("dumpsys greezer LM add " + GMS);
         String self = context.getPackageName();
         ShizukuShell.runQuiet("dumpsys greezer LM add " + self);
         ShizukuShell.runQuiet("cmd appops set " + self + " 10008 allow");
         ShizukuShell.runQuiet("cmd appops set " + self + " 10053 allow");
-        for (String pkg : targets(context)) {
+        for (String pkg : list) {
             ShizukuShell.runQuiet("cmd appops set " + pkg + " 10008 allow");
             ShizukuShell.runQuiet("cmd appops set " + pkg + " 10053 allow");
         }
@@ -211,6 +247,7 @@ final class Repair {
 
     private static String fixColoros() {
         String info = setting("secure", "google_restric_info");
+        if (info.isEmpty()) return "";
         if (!"0".equals(info)) {
             ShizukuShell.runQuiet("settings put secure google_restric_info 0");
             return "[o] đã tắt hạn chế wakelock GMS của ColorOS\n";
@@ -243,7 +280,9 @@ final class Repair {
         }
         ShizukuShell.runQuiet("cmd appops set " + pkg + " RUN_IN_BACKGROUND allow");
         ShizukuShell.runQuiet("cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow");
-        ShizukuShell.runQuiet("pm grant " + pkg + " android.permission.POST_NOTIFICATIONS");
+        if (Build.VERSION.SDK_INT >= 33) {
+            ShizukuShell.runQuiet("pm grant " + pkg + " android.permission.POST_NOTIFICATIONS");
+        }
         ShizukuShell.runQuiet("cmd appops set " + pkg + " POST_NOTIFICATION allow");
         return log.toString();
     }
@@ -272,16 +311,19 @@ final class Repair {
     }
 
     private static String oem() {
-        return FixRules.oem(
+        String miui = prop("ro.miui.ui.version.name") + prop("ro.mi.os.version.name");
+        String family = FixRules.oem(
                 prop("ro.product.brand"),
                 prop("ro.product.manufacturer"),
-                prop("ro.miui.ui.version.name"),
+                miui,
                 prop("ro.build.version.oplusrom") + prop("ro.build.version.opporom"),
                 prop("ro.vivo.os.version"));
+        if ("xiaomi".equals(family) && miui.isEmpty() && !installed("com.miui.securitycenter")) return "generic";
+        return family;
     }
 
     private static boolean installed(String pkg) {
-        return FixRules.validPkg(pkg) && !ShizukuShell.runQuiet("pm path " + pkg).isEmpty();
+        return FixRules.validPkg(pkg) && ShizukuShell.runQuiet("pm path " + pkg).startsWith("package:");
     }
 
     private static boolean stopped(String pkg) {
@@ -336,7 +378,9 @@ final class Repair {
             ShizukuShell.runQuiet("am set-standby-bucket " + self + " active");
             ShizukuShell.runQuiet("cmd appops set " + self + " RUN_IN_BACKGROUND allow");
             ShizukuShell.runQuiet("cmd appops set " + self + " RUN_ANY_IN_BACKGROUND allow");
-            ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
+            if (IslandNotify.supported(context)) {
+                ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
+            }
             if ("xiaomi".equals(oem())) {
                 String millet = sanitizePkgList(setting("system", "MILLET_NO_RESTRICT_APP"), ",");
                 String next = FixRules.appendUnique(millet, self, ",");

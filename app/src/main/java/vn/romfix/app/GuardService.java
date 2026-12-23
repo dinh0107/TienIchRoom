@@ -22,7 +22,7 @@ import rikka.shizuku.Shizuku;
 
 public class GuardService extends Service {
     private static final int NOTE_ID = 7;
-    private static final String CHANNEL = "guard";
+    static final String CHANNEL = "guard";
     private static final long INTERVAL_MS = 5 * 60 * 1000L;
     private static volatile boolean running;
     private static volatile int lastProblem = -1;
@@ -90,14 +90,18 @@ public class GuardService extends Service {
         }
     }
 
+    static void ensureChannel(Context context) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.guard),
+                NotificationManager.IMPORTANCE_LOW);
+        channel.setShowBadge(false);
+        context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL, "Giữ nền", NotificationManager.IMPORTANCE_LOW);
-            channel.setShowBadge(false);
-            getSystemService(NotificationManager.class).createNotificationChannel(channel);
-        }
+        ensureChannel(this);
         showState("Đang kiểm tra thông báo…");
         running = true;
         NotifyListener.watch(listenerChanged);
@@ -184,6 +188,7 @@ public class GuardService extends Service {
                 .setContentText(text)
                 .setContentIntent(open)
                 .setSmallIcon(R.drawable.ic_logo)
+                .setVisibility(Notification.VISIBILITY_SECRET)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();

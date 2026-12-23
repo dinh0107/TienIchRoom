@@ -1,17 +1,13 @@
 package vn.romfix.app;
 
-import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.graphics.PixelFormat;
-import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.Display;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -31,19 +27,9 @@ final class FloatingIsland {
         windows = context.getSystemService(WindowManager.class);
     }
 
-    private boolean screenVisible() {
-        if (context.getSystemService(PowerManager.class).isInteractive()) return true;
-        // HyperOS sets wakefulness=Hangup (non-interactive) while screen mirroring keeps display ON.
-        DisplayManager dm = context.getSystemService(DisplayManager.class);
-        Display display = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
-        return display != null && display.getState() == Display.STATE_ON;
-    }
-
     boolean show(String pkg, String title, String text, PendingIntent tap, long durationMs) {
         hide();
-        if (!Settings.canDrawOverlays(context)
-                || context.getSystemService(KeyguardManager.class).isKeyguardLocked()
-                || !screenVisible()) return false;
+        if (!Settings.canDrawOverlays(context)) return false;
         View view = LayoutInflater.from(context).inflate(R.layout.floating_island, null);
         ImageView logo = view.findViewById(R.id.island_icon);
         logo.setImageDrawable(AppIcons.islandLogo(context, pkg));

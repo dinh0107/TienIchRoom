@@ -72,13 +72,15 @@
             style="@style/SecondaryButton"
             android:layout_marginTop="16dp"
             android:text="Kiểm tra lại" />
+        <Button android:id="@+id/setup_guard_notice" style="@style/SecondaryButton"
+            android:layout_marginTop="12dp"
+            android:text="@string/guard_notice_settings"
+            android:visibility="gone" />
         <Button android:id="@+id/setup_guard_off" style="@style/SecondaryButton"
             android:layout_marginTop="12dp"
             android:text="Tắt giữ nền"
             android:visibility="gone" />
-        <Button android:id="@+id/setup_island_off" style="@style/SecondaryButton"
-            android:layout_marginTop="12dp"
-            android:text="Tắt đảo thông báo"
-            android:visibility="gone" />
+        <FrameLayout android:id="@+id/setup_island_slot"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
     </LinearLayout>
 </ScrollView>

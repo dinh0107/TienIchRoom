@@ -23,6 +23,15 @@ public class FixRulesCheck {
                 "com.google.android.gms", "null millet list");
 
         eq(FixRules.oem("Xiaomi", "Xiaomi", "V816", "", ""), "xiaomi", "xiaomi brand");
+        eq(FixRules.oem("Redmi", "Xiaomi", "OS2", "", ""), "xiaomi", "Redmi HyperOS");
+        eq(FixRules.oem("POCO", "", "", "", ""), "xiaomi", "POCO family");
+        eq(FixRules.oem("realme", "OPPO", "", "14", ""), "coloros", "realme OPlus");
+        eq(FixRules.oem("OnePlus", "", "", "", ""), "coloros", "OnePlus");
+        eq(FixRules.oem("iQOO", "vivo", "", "", "15"), "originos", "iQOO");
+        eq(FixRules.oem("HONOR", "", "", "", ""), "huawei", "Honor");
+        eq(FixRules.oem("Google", "Google", "", "", ""), "generic", "Pixel");
+        eq(FixRules.oem("Samsung", "samsung", "", "", ""), "generic", "Samsung");
+        eq(FixRules.oem("Xiaomi", "Xiaomi", "", "15", ""), "coloros", "ROM overrides brand");
         eq(FixRules.oem("generic", "unknown", "", "", ""), "generic", "generic brand");
 
         check(FixRules.validLocalId("dcb24ebe-e202-3a59-bc98-939232b90f04"), "theme id");
@@ -61,6 +70,7 @@ public class FixRulesCheck {
         check(FixRules.islandRemaining(1001, 1000) == 0, "ignore invalid clock");
         check(FixRules.islandParam("Test", "Tin", 1100).contains("\"islandTimeout\":2"), "native timeout");
         check(island.contains("\"param_island\""), "island payload");
+        check(!island.contains("\"aodTitle\""), "no mirrored message on always-on display");
         check(island.contains("Đang \\\"giữ\\\""), "island text is escaped");
         check(island.contains("\"islandFirstFloat\":false"), "first show stays on the island");
         check(island.contains("\"enableFloat\":false"), "updates do not open the bubble");

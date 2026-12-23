@@ -9,16 +9,15 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 final class IslandSettings {
     private final Activity activity;
-    private final BooleanSupplier ready;
     private final Consumer<String> report;
     private final ComponentName listener;
     private final Switch toggle;
@@ -33,22 +32,25 @@ final class IslandSettings {
     private String awaiting;
     private boolean active;
 
-    IslandSettings(Activity activity, BooleanSupplier ready, Consumer<String> report) {
+    IslandSettings(Activity activity, Consumer<String> report) {
         this.activity = activity;
-        this.ready = ready;
         this.report = report;
         listener = new ComponentName(activity, NotifyListener.class);
         toggle = activity.findViewById(R.id.island);
         status = activity.findViewById(R.id.island_status);
         action = activity.findViewById(R.id.island_action);
+        activity.findViewById(R.id.island_usage).setOnClickListener(v -> requestUsageAccess());
         toggle.setOnClickListener(v -> {
             toggle.setChecked(active);
             if (active) turnOff();
-            else if (ready.getAsBoolean()) turnOn();
+            else turnOn(!(nativeAccess && IslandNotify.channelEnabled(activity)));
+        });
+        activity.findViewById(R.id.island_mode).setOnClickListener(v -> {
+            turnOn(!Repair.floatingIsland(activity));
         });
         action.setOnClickListener(v -> {
             if (!active) turnOff();
-            else if (ready.getAsBoolean()) {
+            else {
                 if (!NotifyListener.test()) {
                     report.accept("Không hiển thị được đảo. Kiểm tra lại quyền thông báo và cửa sổ nổi.");
                     render();
@@ -72,7 +74,18 @@ final class IslandSettings {
         NotifyListener.unwatch(connectionChanged);
     }
 
-    void refresh() {
+    // Reading notifications and showing the island work without wireless debugging.
+    void showIn(int slotId) {
+        View panel = activity.findViewById(R.id.island_panel);
+        ViewGroup slot = activity.findViewById(slotId);
+        if (panel.getParent() != slot) {
+            ((ViewGroup) panel.getParent()).removeView(panel);
+            slot.addView(panel);
+        }
+        refresh();
+    }
+
+    private void refresh() {
         if (!resumed) return;
         if (IslandNotify.supported(activity) && !checked && !checking) {
             checking = true;
@@ -88,7 +101,7 @@ final class IslandSettings {
         }
         if (checking) {
             toggle.setEnabled(false);
-            status.setText("Đang kiểm tra quyền HyperIsland…");
+            status.setText("Đang kiểm tra quyền đảo hệ thống…");
             return;
         }
         if (awaiting != null) {
@@ -110,6 +123,8 @@ final class IslandSettings {
     private void render() {
         if (!resumed || checking) return;
         boolean enabled = Repair.islandOn(activity);
+        activity.findViewById(R.id.setup_guard_notice).setVisibility(Build.VERSION.SDK_INT >= 26
+                && (GuardService.enabled(activity) || enabled) ? View.VISIBLE : View.GONE);
         boolean floating = Repair.floatingIsland(activity);
         String problem = null;
         if (!NotifyListener.hasAccess(activity)) problem = "Thiếu quyền đọc thông báo. Bật lại để cấp quyền.";
@@ -123,12 +138,30 @@ final class IslandSettings {
         if (!enabled) status.setText(R.string.island_help);
         else if (!active) status.setText(problem);
         else status.setText(floating ? R.string.island_floating_on : R.string.island_native_on);
+        boolean usage = ForegroundApp.hasAccess(activity);
+        activity.findViewById(R.id.island_usage).setVisibility(enabled && !usage ? View.VISIBLE : View.GONE);
+        if (active && usage) status.append("\n" + activity.getString(R.string.island_usage_on));
+        Button mode = activity.findViewById(R.id.island_mode);
+        mode.setVisibility(active && nativeAccess && IslandNotify.channelEnabled(activity)
+                ? View.VISIBLE : View.GONE);
+        mode.setText(floating ? R.string.use_system_island : R.string.use_floating_island);
         action.setVisibility(enabled ? View.VISIBLE : View.GONE);
         action.setText(active ? "Thử đảo thông báo" : "Hủy cấu hình đảo");
     }
 
-    private void turnOn() {
-        requestedFloating = !(nativeAccess && IslandNotify.channelEnabled(activity));
+    private void requestUsageAccess() {
+        Dialog[] holder = new Dialog[1];
+        holder[0] = DetailDialog.confirm(activity, activity.getString(R.string.island_usage),
+                activity.getString(R.string.island_usage_help), "Hủy", "Mở cài đặt", v -> {
+                    holder[0].dismiss();
+                    openSettings(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                            Uri.parse("package:" + activity.getPackageName())), Settings.ACTION_USAGE_ACCESS_SETTINGS);
+                });
+        holder[0].show();
+    }
+
+    private void turnOn(boolean floating) {
+        requestedFloating = floating;
         boolean needsOverlay = requestedFloating && !Settings.canDrawOverlays(activity);
         boolean needsListener = !NotifyListener.hasAccess(activity);
         if (!needsOverlay && !needsListener) {
@@ -171,7 +204,6 @@ final class IslandSettings {
     }
 
     private void finishSetup() {
-        if (!ready.getAsBoolean()) return;
         if (requestedFloating && !Settings.canDrawOverlays(activity)) {
             openSettings(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + activity.getPackageName())), Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
@@ -192,7 +224,7 @@ final class IslandSettings {
     }
 
     private void openSettings(Intent intent, String fallback) {
-        awaiting = fallback;
+        awaiting = Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(fallback) ? null : fallback;
         try {
             activity.startActivity(intent);
         } catch (ActivityNotFoundException | SecurityException e) {
@@ -205,7 +237,7 @@ final class IslandSettings {
         }
     }
 
-    void turnOff() {
+    private void turnOff() {
         awaiting = null;
         Repair.setIsland(activity, false, false);
         GuardService.sync(activity);

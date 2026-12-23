@@ -1,30 +1,52 @@
 package vn.romfix.app;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
+import android.view.Display;
 
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class NotifyListener extends NotificationListenerService {
     private static NotifyListener live;
     private static final Set<Runnable> stateListeners = new LinkedHashSet<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ForegroundApp foreground = new ForegroundApp();
+    private final HashMap<String, StatusBarNotification> pending = new HashMap<>();
+    private final Runnable checkOpenApp = this::checkOpenApp;
     private final Ranking ranking = new Ranking();
     private final Runnable expire = this::hideCurrent;
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (live == NotifyListener.this) clearIsland(context);
+        }
+    };
     private FloatingIsland floating;
-    private String shownKey;
+    private StatusBarNotification shown;
     private int contentHash;
 
     static boolean hasAccess(Context context) {
@@ -66,6 +88,12 @@ public class NotifyListener extends NotificationListenerService {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+    }
+
+    @Override
     public void onListenerConnected() {
         live = this;
         if (floating == null) floating = new FloatingIsland(this);
@@ -82,33 +110,34 @@ public class NotifyListener extends NotificationListenerService {
 
     @Override
     public void onDestroy() {
+        unregisterReceiver(screenOff);
         disconnect();
+        worker.shutdownNow();
         super.onDestroy();
     }
 
     private void disconnect() {
         if (live != this) return;
-        reset();
+        clearIsland(this);
         live = null;
         for (Runnable callback : stateListeners) callback.run();
     }
 
     private void hideCurrent() {
         handler.removeCallbacks(expire);
-        shownKey = null;
+        handler.removeCallbacks(checkOpenApp);
+        shown = null;
         if (floating != null) floating.hide();
         IslandNotify.cancel(this);
     }
 
-    private void reset() {
-        handler.removeCallbacks(expire);
-        shownKey = null;
-        if (floating != null) floating.hide();
-    }
-
     static void clearIsland(Context context) {
-        if (live != null) live.reset();
-        IslandNotify.cancel(context);
+        if (live == null) {
+            IslandNotify.cancel(context);
+            return;
+        }
+        live.pending.clear();
+        live.hideCurrent();
     }
 
     static boolean test() {
@@ -117,10 +146,23 @@ public class NotifyListener extends NotificationListenerService {
         clearIsland(listener);
         String title = listener.getString(R.string.island_test_title);
         String text = "Đảo sẽ tự ẩn sau 5 giây";
-        if (Repair.floatingIsland(listener)) {
-            return listener.floating.show(listener.getPackageName(), title, text, null, FixRules.ISLAND_MS);
-        }
-        return IslandNotify.show(listener, listener.getPackageName(), title, text, null, FixRules.ISLAND_MS);
+        return listener.display(listener.getPackageName(), title, text, null, FixRules.ISLAND_MS);
+    }
+
+    private boolean screenAvailable() {
+        if (getSystemService(KeyguardManager.class).isKeyguardLocked()) return false;
+        if (getSystemService(PowerManager.class).isInteractive()) return true;
+        // HyperOS can keep the display on while mirroring in non-interactive mode.
+        DisplayManager dm = getSystemService(DisplayManager.class);
+        Display display = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+        return display != null && display.getState() == Display.STATE_ON;
+    }
+
+    private boolean display(String pkg, String title, String text, PendingIntent tap, long durationMs) {
+        if (!screenAvailable()) return false;
+        return Repair.floatingIsland(this)
+                ? floating.show(pkg, title, text, tap, durationMs)
+                : IslandNotify.show(this, pkg, title, text, tap, durationMs);
     }
 
     // Restore only the newest arrival from the last five seconds after a process restart.
@@ -138,7 +180,7 @@ public class NotifyListener extends NotificationListenerService {
             if (item == null || FixRules.islandRemaining(item.getPostTime(), now) <= 0 || !eligible(item)) continue;
             if (latest == null || item.getPostTime() > latest.getPostTime()) latest = item;
         }
-        if (latest != null) show(latest, FixRules.islandRemaining(latest.getPostTime(), now));
+        if (latest != null) checkAndShow(latest, FixRules.islandRemaining(latest.getPostTime(), now));
     }
 
     private boolean eligible(StatusBarNotification sbn) {
@@ -162,39 +204,67 @@ public class NotifyListener extends NotificationListenerService {
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (live != this || !Repair.islandOn(this) || sbn == null) return;
         if (!eligible(sbn)) {
-            if (sbn.getKey().equals(shownKey)) hideCurrent();
+            onNotificationRemoved(sbn);
             return;
         }
-        show(sbn, FixRules.ISLAND_MS);
+        checkAndShow(sbn, FixRules.ISLAND_MS);
     }
 
-    private boolean show(StatusBarNotification sbn, long durationMs) {
+    private void checkAndShow(StatusBarNotification sbn, long durationMs) {
+        if (!screenAvailable()) return;
+        long end = SystemClock.elapsedRealtime() + durationMs;
+        pending.put(sbn.getKey(), sbn);
+        worker.execute(() -> {
+            String open = foreground.read(this);
+            handler.post(() -> {
+                if (!pending.remove(sbn.getKey(), sbn)) return;
+                if (shown != null && shown.getPackageName().equals(open)) hideCurrent();
+                long remaining = end - SystemClock.elapsedRealtime();
+                if (remaining > 0 && !sbn.getPackageName().equals(open)) show(sbn, remaining);
+            });
+        });
+    }
+
+    // Watch only during the five seconds an island is visible.
+    private void checkOpenApp() {
+        StatusBarNotification previous = shown;
+        worker.execute(() -> {
+            String open = foreground.read(this);
+            handler.post(() -> {
+                if (shown != previous) return;
+                if (previous.getPackageName().equals(open)) hideCurrent();
+                else handler.postDelayed(checkOpenApp, 500);
+            });
+        });
+    }
+
+    private void show(StatusBarNotification sbn, long durationMs) {
         Notification source = sbn.getNotification();
         String pkg = sbn.getPackageName();
         Bundle extras = source.extras == null ? Bundle.EMPTY : source.extras;
         String title = value(extras.getCharSequence(Notification.EXTRA_TITLE));
         String text = message(extras);
         if (text.isEmpty()) text = value(source.tickerText);
-        if (title.isEmpty() && text.isEmpty()) return false;
+        if (title.isEmpty() && text.isEmpty()) return;
         if (title.isEmpty()) title = AppIcons.label(this, pkg);
 
         int hash = 31 * title.hashCode() + text.hashCode();
-        if (sbn.getKey().equals(shownKey) && hash == contentHash) return true;
-        boolean shown = Repair.floatingIsland(this)
-                ? floating.show(pkg, title, text, source.contentIntent, durationMs)
-                : IslandNotify.show(this, pkg, title, text, source.contentIntent, durationMs);
-        if (shown) {
-            shownKey = sbn.getKey();
+        if (shown != null && sbn.getKey().equals(shown.getKey()) && hash == contentHash) return;
+        if (display(pkg, title, text, source.contentIntent, durationMs)) {
+            shown = sbn;
             contentHash = hash;
+            handler.removeCallbacks(checkOpenApp);
+            if (ForegroundApp.hasAccess(this)) handler.postDelayed(checkOpenApp, 500);
             handler.removeCallbacks(expire);
             handler.postDelayed(expire, durationMs);
         }
-        return shown;
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
-        if (live == this && sbn != null && sbn.getKey().equals(shownKey)) hideCurrent();
+        if (live != this || sbn == null) return;
+        pending.remove(sbn.getKey());
+        if (shown != null && sbn.getKey().equals(shown.getKey())) hideCurrent();
     }
 
     private static String message(Bundle extras) {

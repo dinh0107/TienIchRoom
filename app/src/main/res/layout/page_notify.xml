@@ -66,10 +66,39 @@
                     android:text="@string/enable"
                     android:contentDescription="Bật giữ nền" />
             </LinearLayout>
-            <View style="@style/Divider" />
+            <LinearLayout
+                android:id="@+id/guard_notice_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <View style="@style/Divider" />
+                <LinearLayout style="@style/Row">
+                    <ImageView
+                        style="@style/RowIcon"
+                        android:background="@drawable/bubble_amber"
+                        android:importantForAccessibility="no"
+                        android:tint="@color/amber"
+                        android:src="@drawable/ic_bell" />
+                    <LinearLayout style="@style/RowText">
+                        <TextView style="@style/Label" android:text="@string/guard_notice" />
+                        <TextView style="@style/Note" android:text="@string/guard_notice_hint" />
+                    </LinearLayout>
+                    <Button
+                        android:id="@+id/guard_notice"
+                        style="@style/SmallButton"
+                        android:minHeight="48dp"
+                        android:text="@string/guard_notice_hide" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <FrameLayout android:id="@+id/notify_island_slot"
+            android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:id="@+id/island_panel" style="@style/Card" android:layout_marginTop="12dp">
             <LinearLayout style="@style/Row">
                 <ImageView
                     style="@style/RowIcon"
+                    android:importantForAccessibility="no"
                     android:background="@drawable/bubble_blue"
                     android:tint="@color/accent"
                     android:src="@drawable/ic_island" />
@@ -87,6 +116,21 @@
                     android:showText="false" />
             </LinearLayout>
             <Button
+                android:id="@+id/island_mode"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="15dp"
+                android:layout_marginEnd="15dp"
+                android:layout_marginBottom="10dp"
+                android:visibility="gone" />
+            <Button
+                android:id="@+id/island_usage"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="15dp"
+                android:layout_marginEnd="15dp"
+                android:layout_marginBottom="10dp"
+                android:text="@string/island_usage"
+                android:visibility="gone" />
+            <Button
                 android:id="@+id/island_action"
                 style="@style/SecondaryButton"
                 android:layout_marginStart="15dp"
@@ -94,6 +138,7 @@
                 android:layout_marginBottom="14dp"
                 android:visibility="gone" />
         </LinearLayout>
+        </FrameLayout>
 
         <TextView
             style="@style/SectionTitle"

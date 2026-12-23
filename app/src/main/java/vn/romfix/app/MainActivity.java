@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Dialog;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
@@ -125,15 +127,11 @@ public class MainActivity extends Activity {
         grant = findViewById(R.id.grant);
         wireless = new WirelessSetup(this, this::showResult);
         addSelected = findViewById(R.id.add_selected);
-        island = new IslandSettings(this, this::requireTools, this::showResult);
+        island = new IslandSettings(this, this::showResult);
         findViewById(R.id.setup_dev).setOnClickListener(v -> openDeveloperSetup());
         findViewById(R.id.setup_refresh).setOnClickListener(v -> refresh());
         findViewById(R.id.setup_guard_off).setOnClickListener(v -> {
             setGuard(false);
-            refresh();
-        });
-        findViewById(R.id.setup_island_off).setOnClickListener(v -> {
-            island.turnOff();
             refresh();
         });
 
@@ -149,6 +147,28 @@ public class MainActivity extends Activity {
         findViewById(R.id.storage).setOnClickListener(v -> showDetails(R.string.storage, storageInfo()));
         findViewById(R.id.battery).setOnClickListener(v -> showBattery());
         findViewById(R.id.notifications_link).setOnClickListener(v -> showTab(2));
+        Button importMtz = findViewById(R.id.import_mtz);
+        if (!ThemeFix.supported(this)) {
+            loadedThemes = true;
+            tabTheme.setText(R.string.language);
+            ((TextView) findViewById(R.id.theme_heading)).setText(R.string.language);
+            ((TextView) findViewById(R.id.theme_help)).setText(R.string.language_help);
+            findViewById(R.id.themes_progress).setVisibility(View.GONE);
+            importMtz.setText(R.string.language_settings);
+            importMtz.setOnClickListener(v -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_LOCALE_SETTINGS));
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    showResult("Hãy chọn Ngôn ngữ trong Cài đặt hệ thống.");
+                }
+            });
+        } else if (ThemeFix.hasBundledFont(this)) {
+            importMtz.setText("Cài font SF Pro iOS");
+            importMtz.setOnClickListener(v -> runProgress("Cài font SF Pro iOS",
+                    p -> ThemeFix.installFont(this, p)));
+        } else {
+            importMtz.setOnClickListener(v -> pickDownloadMtz());
+        }
         findViewById(R.id.refresh).setOnClickListener(v -> {
             v.setRotation(0);
             v.animate().rotation(360).setDuration(450).start();
@@ -169,12 +189,20 @@ public class MainActivity extends Activity {
                     });
             holder[0].show();
         });
-        findViewById(R.id.repair).setOnClickListener(v -> {
-            if (requireTools()) setGuard(true);
-        });
+        findViewById(R.id.repair).setOnClickListener(v -> runProgress("Sửa thông báo", p -> {
+            Repair.repairNotify(this, p);
+            boolean started = GuardService.setEnabled(getApplicationContext(), true);
+            return started ? "Đã sửa thông báo và bật giữ nền." : getString(R.string.guard_failed);
+        }));
         findViewById(R.id.guard).setOnClickListener(v -> {
             if (requireTools()) setGuard(!GuardService.enabled(this));
         });
+        if (Build.VERSION.SDK_INT >= 26) {
+            findViewById(R.id.guard_notice).setOnClickListener(v -> openGuardChannel());
+            findViewById(R.id.setup_guard_notice).setOnClickListener(v -> openGuardChannel());
+        } else {
+            findViewById(R.id.guard_notice_row).setVisibility(View.GONE);
+        }
         if (savedInstanceState != null && savedInstanceState.containsKey("selected")) {
             selected.addAll(savedInstanceState.getStringArrayList("selected"));
         }
@@ -186,7 +214,7 @@ public class MainActivity extends Activity {
         Shizuku.addBinderReceivedListenerSticky(binderReceived);
         Shizuku.addBinderDeadListener(binderDead);
         Shizuku.addRequestPermissionResultListener(permissionResult);
-        getSystemService(android.app.NotificationManager.class).cancel(8);
+        getSystemService(NotificationManager.class).cancel(8);
         showTab(savedInstanceState == null ? 0 : savedInstanceState.getInt("tab", 0));
         AppUpdate.check(this);
     }
@@ -274,6 +302,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.page_setup).setVisibility(toolsReady ? View.GONE : View.VISIBLE);
         findViewById(R.id.tools).setVisibility(toolsReady ? View.VISIBLE : View.GONE);
         findViewById(R.id.navigation).setVisibility(toolsReady ? View.VISIBLE : View.GONE);
+        island.showIn(toolsReady ? R.id.notify_island_slot : R.id.setup_island_slot);
         if (!toolsReady) {
             ++googleCheck;
             boolean devOff = "0".equals(state);
@@ -289,7 +318,6 @@ public class MainActivity extends Activity {
             wireless.render(connection, devOff);
             grant.setVisibility(!devOff && !ready && ShizukuShell.binderAlive() ? View.VISIBLE : View.GONE);
             findViewById(R.id.setup_guard_off).setVisibility(GuardService.enabled(this) ? View.VISIBLE : View.GONE);
-            findViewById(R.id.setup_island_off).setVisibility(Repair.islandOn(this) ? View.VISIBLE : View.GONE);
             return;
         }
         if (!loadedThemes) {
@@ -304,7 +332,6 @@ public class MainActivity extends Activity {
         paintGuard();
         refreshDevice();
         renderTargets();
-        island.refresh();
         if (pageNotify.getVisibility() == View.VISIBLE && !appsLoaded) loadApps(false);
         TextView google = findViewById(R.id.google_status);
         int check = ++googleCheck;
@@ -329,6 +356,38 @@ public class MainActivity extends Activity {
         } catch (ActivityNotFoundException | SecurityException e) {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
         }
+    }
+
+    private void pickDownloadMtz() {
+        if (!requireTools()) return;
+        showResult("Đang tìm file .mtz trong Download…");
+        new Thread(() -> {
+            List<String> files = ThemeFix.listDownloads();
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (files.isEmpty()) {
+                    showResult("Không thấy file .mtz nào trong /sdcard/Download.");
+                    return;
+                }
+                Dialog dialog = DetailDialog.create(this, "Chọn file .mtz",
+                        "Chạm để nhập và áp dụng font/chủ đề từ thư mục Download.");
+                LinearLayout list = dialog.findViewById(R.id.details);
+                for (String path : files) {
+                    String name = path.substring(path.lastIndexOf('/') + 1);
+                    Button item = new Button(this, null, 0, R.style.SecondaryButton);
+                    item.setText(name);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    lp.topMargin = dp(8);
+                    item.setOnClickListener(v -> {
+                        dialog.dismiss();
+                        runProgress("Cài " + name, p -> ThemeFix.installFile(path, p));
+                    });
+                    list.addView(item, lp);
+                }
+                dialog.show();
+            });
+        }).start();
     }
 
     private void requestShizuku() {
@@ -357,8 +416,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyTheme(ThemeFix.Item item) {
-        if (!requireTools()) return;
-        runWork("Đang áp dụng chủ đề…", () -> ThemeFix.install(this, item.asset));
+        runProgress("Việt hóa & áp dụng chủ đề", p -> ThemeFix.install(this, item.asset, p));
     }
 
     private void refreshDeveloperStatus() {
@@ -537,6 +595,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openGuardChannel() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        GuardService.ensureChannel(this);
+        try {
+            startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, GuardService.CHANNEL));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            showResult(getString(R.string.guard_notice_manual));
+        }
+    }
+
     private void paintGuard() {
         boolean enabled = GuardService.enabled(this);
         Button toggle = findViewById(R.id.guard);
@@ -544,6 +614,14 @@ public class MainActivity extends Activity {
         toggle.setContentDescription(enabled ? "Tắt giữ nền" : "Bật giữ nền");
         ((TextView) findViewById(R.id.guard_hint)).setText(
                 enabled ? R.string.guard_enabled : R.string.guard_hint);
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = getSystemService(NotificationManager.class)
+                    .getNotificationChannel(GuardService.CHANNEL);
+            boolean hidden = channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
+            Button notice = findViewById(R.id.guard_notice);
+            notice.setText(hidden ? R.string.guard_notice_show : R.string.guard_notice_hide);
+            notice.setContentDescription(notice.getText() + " " + getString(R.string.guard_notice));
+        }
     }
 
     private void setGuard(boolean enabled) {
@@ -751,7 +829,57 @@ public class MainActivity extends Activity {
                 TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
     }
 
+    private void runProgress(String title, ProgressWork work) {
+        if (!requireTools()) return;
+        Dialog dialog = DetailDialog.create(this, title, "0% · Đang chuẩn bị…");
+        dialog.setCancelable(false);
+        dialog.findViewById(R.id.close).setVisibility(View.GONE);
+        TextView label = dialog.findViewById(R.id.dialog_text);
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress(0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        ((LinearLayout) dialog.findViewById(R.id.details)).addView(bar, lp);
+        dialog.show();
+
+        java.util.function.BiConsumer<Integer, String> update = (pct, step) -> runOnUiThread(() -> {
+            if (isDestroyed() || !dialog.isShowing()) return;
+            int clamped = Math.max(0, Math.min(100, pct));
+            bar.setProgress(clamped);
+            label.setText(clamped + "% · " + step);
+        });
+
+        new Thread(() -> {
+            String text;
+            try {
+                int problem = ToolAccess.problemOnWorker(this);
+                if (problem != 0) {
+                    runOnUiThread(this::refresh);
+                    throw new IllegalStateException(getString(problem));
+                }
+                text = work.run(update);
+            } catch (Throwable t) {
+                text = t.getMessage() == null ? t.toString() : t.getMessage();
+            }
+            String shown = text;
+            runOnUiThread(() -> {
+                if (dialog.isShowing()) dialog.dismiss();
+                if (isDestroyed()) return;
+                showResult(shown);
+                paintGuard();
+                renderTargets();
+                if (appsLoaded) renderAvailable(loadedApps);
+            });
+        }).start();
+    }
+
     private interface Work {
         String run() throws Exception;
+    }
+
+    private interface ProgressWork {
+        String run(java.util.function.BiConsumer<Integer, String> progress) throws Exception;
     }
 }

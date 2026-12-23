@@ -1,6 +1,9 @@
 package vn.romfix.app;
 
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 
 import org.json.JSONObject;
 
@@ -11,6 +14,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -25,6 +29,16 @@ final class ThemeFix {
     private static final Pattern BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
 
     private ThemeFix() {}
+
+    static boolean supported(Context context) {
+        try {
+            ComponentName importer = ComponentName.createRelative("com.android.thememanager", ".activity.ThemeTabActivity");
+            ActivityInfo info = context.getPackageManager().getActivityInfo(importer, 0);
+            return info.enabled && info.applicationInfo.enabled;
+        } catch (PackageManager.NameNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
 
     static final class Item {
         final String asset;
@@ -47,16 +61,71 @@ final class ThemeFix {
         return out;
     }
 
-    static String install(Context context, String asset) throws Exception {
-        Repair.applyLocale(context);
+    static String install(Context context, String asset, BiConsumer<Integer, String> progress) throws Exception {
+        Repair.applyLocale(context, progress);
+        if (progress != null) progress.accept(62, "Đang chuẩn bị gói chủ đề…");
         String staged = stage(context, asset);
+        if (progress != null) progress.accept(75, "Đang nhập chủ đề vào máy…");
         String id = findImported(sizeOf(staged));
         if (!FixRules.validLocalId(id)) id = importMtz(staged);
         if (!FixRules.validLocalId(id)) throw new IllegalStateException("Chưa nhập được theme");
+        if (progress != null) progress.accept(90, "Đang áp dụng chủ đề…");
         apply(id);
         Repair.prefs(context).edit().putString(Repair.KEY_THEME, id).apply();
         ShizukuShell.runQuiet("rm -f " + staged);
+        if (progress != null) progress.accept(100, "Hoàn tất.");
         return "Đã cài theme và tiếng Việt.";
+    }
+
+    static final String FONT_ASSET = "sf_pro_ios.mtz";
+
+    static boolean hasBundledFont(Context context) {
+        try (InputStream ignored = context.getAssets().open(FONT_ASSET)) {
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static String installFont(Context context, BiConsumer<Integer, String> progress) throws Exception {
+        if (progress != null) progress.accept(20, "Đang giải nén font SF Pro iOS…");
+        String staged = stage(context, FONT_ASSET);
+        try {
+            if (progress != null) progress.accept(55, "Đang nhập font vào Chủ đề…");
+            String id = findImported(sizeOf(staged));
+            if (!FixRules.validLocalId(id)) id = importMtz(staged);
+            if (!FixRules.validLocalId(id)) throw new IllegalStateException("Chưa nhập được font");
+            if (progress != null) progress.accept(85, "Đang áp dụng font…");
+            apply(id);
+            if (progress != null) progress.accept(100, "Hoàn tất.");
+            return "Đã cài font SF Pro iOS.";
+        } finally {
+            ShizukuShell.runQuiet("rm -f " + staged);
+        }
+    }
+
+    static List<String> listDownloads() {
+        List<String> out = new ArrayList<>();
+        String raw = ShizukuShell.runQuiet("ls -1 /sdcard/Download/*.mtz 2>/dev/null");
+        for (String line : raw.split("\n")) {
+            String path = line.trim();
+            if (FixRules.validMtzPath(path)) out.add(path);
+        }
+        return out;
+    }
+
+    static String installFile(String path, BiConsumer<Integer, String> progress) {
+        if (!FixRules.validMtzPath(path) || sizeOf(path) <= 0) {
+            throw new IllegalArgumentException("Không đọc được file .mtz");
+        }
+        if (progress != null) progress.accept(35, "Đang nhập file .mtz…");
+        String id = findImported(sizeOf(path));
+        if (!FixRules.validLocalId(id)) id = importMtz(path);
+        if (!FixRules.validLocalId(id)) throw new IllegalStateException("Chưa nhập được file .mtz");
+        if (progress != null) progress.accept(80, "Đang áp dụng…");
+        apply(id);
+        if (progress != null) progress.accept(100, "Hoàn tất.");
+        return "Đã áp dụng " + path.substring(path.lastIndexOf('/') + 1) + ".";
     }
 
     static List<byte[]> previews(Context context, String asset) throws Exception {

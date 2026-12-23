@@ -117,7 +117,7 @@ final class FixRules {
         // The native timeout uses minutes. Only islandTimeout uses seconds.
         return "{\"param_v2\":{\"protocol\":1,\"business\":\"vn_rom_fix\",\"islandFirstFloat\":false,"
                 + "\"enableFloat\":false,\"updatable\":false,\"filterWhenNoPermission\":true"
-                + ",\"ticker\":\"" + chip + "\",\"aodTitle\":\"" + chip + "\","
+                + ",\"ticker\":\"" + chip + "\","
                 + "\"param_island\":{\"islandProperty\":1,\"islandTimeout\":" + (durationMs + 999) / 1000
                 + ",\"bigIslandArea\":{\"imageTextInfoLeft\":{\"type\":1,\"picInfo\":{\"type\":1,\"pic\":\"miui.focus.pic_app\"},"
                 + "\"textInfo\":{\"title\":\"" + chip + "\",\"content\":\"" + safeText + "\",\"useHighLight\":false}},"
@@ -170,10 +170,15 @@ final class FixRules {
     }
 
     static String oem(String brand, String maker, String miui, String oplus, String vivo) {
-        String hay = ((brand == null ? "" : brand) + " " + (maker == null ? "" : maker)).toLowerCase();
-        if (containsAny(hay, "xiaomi", "redmi", "poco", "blackshark") || notEmpty(miui)) return "xiaomi";
-        if (containsAny(hay, "oppo", "oneplus", "realme", "oplus") || notEmpty(oplus)) return "coloros";
-        if (containsAny(hay, "vivo", "iqoo") || notEmpty(vivo)) return "originos";
+        // A custom ROM can run on another manufacturer's hardware.
+        if (notEmpty(miui)) return "xiaomi";
+        if (notEmpty(oplus)) return "coloros";
+        if (notEmpty(vivo)) return "originos";
+        String hay = ((brand == null ? "" : brand) + " " + (maker == null ? "" : maker))
+                .toLowerCase(java.util.Locale.ROOT);
+        if (containsAny(hay, "xiaomi", "redmi", "poco", "blackshark")) return "xiaomi";
+        if (containsAny(hay, "oppo", "oneplus", "realme", "oplus")) return "coloros";
+        if (containsAny(hay, "vivo", "iqoo")) return "originos";
         if (containsAny(hay, "huawei", "honor")) return "huawei";
         return "generic";
     }
