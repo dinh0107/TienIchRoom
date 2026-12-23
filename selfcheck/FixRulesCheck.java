@@ -56,6 +56,16 @@ public class FixRulesCheck {
                 + "<description locale=\"vi_VN\"><![CDATA[Theme Lemon bluery đã Việt hóa]]></description>";
         eq(FixRules.themeTitle(xml), "Lemon bluery", "theme title");
         eq(FixRules.themeViDescription(xml), "Theme Lemon bluery đã Việt hóa", "vi description skips author");
+        check(FixRules.themePlatform("<theme><uiVersion>15</uiVersion></theme>") == 15, "theme uiVersion");
+        check(FixRules.themePlatform("<theme/>") == 17, "default theme platform");
+        eq(FixRules.mtzResourceCode("com.android.systemui"), "statusbar", "map systemui to statusbar");
+        eq(FixRules.mtzResourceCode("com.miui.home"), "launcher", "map home to launcher");
+        eq(FixRules.mtzResourceCode("lockscreen"), "lockstyle", "map lockscreen to lockstyle");
+        eq(FixRules.mtzResourceCode("wallpaper/default_wallpaper.jpg"), "wallpaper", "map wallpaper");
+        eq(FixRules.mtzResourceCode("wallpaper/default_lock_wallpaper.jpg"), "lockscreen", "map lock wallpaper");
+        eq(FixRules.mtzResourceCode("com.android.settings"), "com.android.settings", "keep settings module");
+        eq(FixRules.mtzResourceCode("preview/cover.jpg"), "", "skip preview path");
+        eq(FixRules.mtzResourceCode("../evil"), "", "reject traversal entry");
         eq(FixRules.themePart("wallpaper/default_wallpaper.jpg"), "Hình nền", "wallpaper part");
         eq(FixRules.themePart("com.android.settings"), "Cài đặt", "settings part");
         eq(FixRules.themePart("icons"), "Biểu tượng", "icons part");

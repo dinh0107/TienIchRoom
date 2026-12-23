@@ -52,6 +52,52 @@ final class FixRules {
         return xmlTag(xml, "title");
     }
 
+    static String themeAuthor(String xml) {
+        return xmlTag(xml, "author");
+    }
+
+    static String themeDesigner(String xml) {
+        return xmlTag(xml, "designer");
+    }
+
+    static String themeVersion(String xml) {
+        String v = xmlTag(xml, "version");
+        return v.isEmpty() ? "1" : v;
+    }
+
+    static int themePlatform(String xml) {
+        String raw = xmlTag(xml, "platform");
+        if (raw.isEmpty()) raw = xmlTag(xml, "uiVersion");
+        long n = parseLong(raw);
+        return n > 0 && n < 100 ? (int) n : 17;
+    }
+
+    static String themeAdapter(String xml) {
+        return xmlTag(xml, "miuiAdapterVersion");
+    }
+
+    static String mtzResourceCode(String entryName) {
+        if (entryName == null || entryName.isEmpty() || entryName.contains("..")) return "";
+        if (entryName.equals("com.android.contacts")) return "contact";
+        if (entryName.equals("com.android.mms")) return "mms";
+        if (entryName.equals("com.android.systemui")) return "statusbar";
+        if (entryName.equals("com.miui.home")) return "launcher";
+        if (entryName.equals("framework-res")) return "framework";
+        if (entryName.equals("lockscreen")) return "lockstyle";
+        if (entryName.equals("boots/bootanimation.zip")) return "bootanimation";
+        if (entryName.equals("boots/bootaudio.mp3")) return "bootaudio";
+        if (entryName.equals("fonts/Roboto-Regular.ttf")) return "fonts";
+        if (entryName.equals("fonts/DroidSansFallback.ttf")) return "fonts_fallback";
+        if (entryName.startsWith("wallpaper/default_wallpaper.")) return "wallpaper";
+        if (entryName.startsWith("wallpaper/default_lock_wallpaper.")) return "lockscreen";
+        if (entryName.contains("/")) return "";
+        if (entryName.equals("description.xml") || entryName.equals("plugin-config.xml")
+                || entryName.equals("compatibility.xml")) {
+            return "";
+        }
+        return entryName.matches("^[A-Za-z0-9][A-Za-z0-9._-]*$") ? entryName : "";
+    }
+
     static String themeViDescription(String xml) {
         if (xml == null) return "";
         Matcher m = Pattern.compile("<description locale=\"vi_VN\"><!\\[CDATA\\[(.*?)\\]\\]>").matcher(xml);

@@ -23,6 +23,13 @@
             android:importantForAccessibility="no"
             android:src="@drawable/ic_brand" />
 
+        <TextView
+            android:id="@+id/app_version"
+            style="@style/Note"
+            android:layout_marginStart="8dp"
+            android:fontFamily="sans-serif-medium"
+            android:singleLine="true" />
+
         <Space
             android:layout_width="0dp"
             android:layout_height="0dp"

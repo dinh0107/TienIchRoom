@@ -111,6 +111,8 @@ public class MainActivity extends Activity {
                     maxWidth, android.view.ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL));
         }
         status = findViewById(R.id.status);
+        String version = AppUpdate.currentVersion(this);
+        if (!version.isEmpty()) ((TextView) findViewById(R.id.app_version)).setText("v" + version);
         developerStatus = findViewById(R.id.dev_status);
         developerOff = findViewById(R.id.dev_off);
         banner = findViewById(R.id.banner);
@@ -381,7 +383,7 @@ public class MainActivity extends Activity {
                     lp.topMargin = dp(8);
                     item.setOnClickListener(v -> {
                         dialog.dismiss();
-                        runProgress("Mở " + name, p -> ThemeFix.openFile(path, p));
+                        runProgress("Mở " + name, p -> ThemeFix.openFile(this, path, p));
                     });
                     list.addView(item, lp);
                 }

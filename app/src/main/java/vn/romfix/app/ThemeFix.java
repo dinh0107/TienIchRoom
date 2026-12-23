@@ -5,19 +5,24 @@ import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.BiConsumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -25,11 +30,10 @@ final class ThemeFix {
     private static final String[] ASSETS = {
             "viethoa.mtz", "hypervn.mtz", "lemon.mtz", "lemon_glass.mtz", "kinhlong.mtz"
     };
-    private static final String META =
-            "/sdcard/Android/data/com.android.thememanager/files/MIUI/theme/.data/meta/theme";
-    private static final String FOLDER = "00-TienIchROM";
-    private static final String DOWNLOAD = "/sdcard/Download/" + FOLDER + "/";
-    private static final Pattern BOUNDS = Pattern.compile("\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]");
+    private static final String DATA =
+            "/sdcard/Android/data/com.android.thememanager/files/MIUI/theme/.data";
+    private static final String META = DATA + "/meta/theme";
+    private static final String[] LOCALES = {"fallback", "zh_CN", "en_US", "vi_VN"};
 
     private ThemeFix() {}
 
@@ -66,8 +70,19 @@ final class ThemeFix {
 
     static String openTheme(Context context, String asset,
                             BiConsumer<Integer, String> progress) throws Exception {
-        if (progress != null) progress.accept(1, "Đang chuẩn bị chủ đề…");
-        return openFile(stage(context, asset), progress);
+        if (progress != null) progress.accept(10, "Đang chuẩn bị chủ đề…");
+        File dir = cacheDir(context);
+        File tmp = File.createTempFile("theme-", ".mtz", dir);
+        try {
+            try (InputStream in = context.getAssets().open(asset);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
+                copy(in, out);
+            }
+            String titleOverride = "lemon_glass.mtz".equals(asset) ? "Lemon bluery kính" : null;
+            return importAndOpen(dir, tmp, asset, titleOverride, progress);
+        } finally {
+            tmp.delete();
+        }
     }
 
     static List<String> listDownloads() {
@@ -80,17 +95,26 @@ final class ThemeFix {
         return out;
     }
 
-    static String openFile(String path, BiConsumer<Integer, String> progress) throws Exception {
+    static String openFile(Context context, String path,
+                           BiConsumer<Integer, String> progress) throws Exception {
         if (!FixRules.validMtzPath(path)) throw new IllegalArgumentException("Đường dẫn chủ đề không hợp lệ.");
-        if (progress != null) progress.accept(35, "Đang tìm chủ đề trên máy…");
-        return openLocal(importMtz(path), progress);
+        if (progress != null) progress.accept(10, "Đang đọc tệp chủ đề…");
+        File dir = cacheDir(context);
+        File tmp = File.createTempFile("pick-", ".mtz", dir);
+        try {
+            ShizukuShell.run("cp '" + path + "' '" + tmp.getAbsolutePath() + "'");
+            if (tmp.length() <= 0) throw new IOException("Không đọc được tệp .mtz.");
+            return importAndOpen(dir, tmp, path, null, progress);
+        } finally {
+            tmp.delete();
+        }
     }
 
     static String openLocal(String id, BiConsumer<Integer, String> progress) throws Exception {
         if (progress != null) progress.accept(90, "Đang mở Chủ đề Xiaomi…");
         String cmd = FixRules.themeDetailCmd(id);
         if (!launchDetail(cmd)) {
-            // A stale ThemeManager cache (e.g. from an earlier null-context launch) hides imported themes.
+            // A stale ThemeManager cache (or old null-context instance) can hide newly imported themes.
             ShizukuShell.runQuiet("am force-stop com.android.thememanager");
             if (!launchDetail(cmd)) {
                 throw new IllegalStateException("Không mở được trang chủ đề trên máy này.");
@@ -103,9 +127,185 @@ final class ThemeFix {
     private static boolean launchDetail(String cmd) throws Exception {
         String result = ShizukuShell.run(cmd);
         if (!result.contains("Status: ok") || result.contains("Error:")) return false;
-        sleep(300);
-        String top = ShizukuShell.runQuiet("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -1");
-        return top.contains("ThemeDetailActivity");
+        sleep(350);
+        String focus = ShizukuShell.runQuiet("dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp'");
+        return focus.contains("ThemeDetailActivity");
+    }
+
+    private static String importAndOpen(File cacheDir, File mtz, String sourceName, String titleOverride,
+                                        BiConsumer<Integer, String> progress) throws Exception {
+        long size = mtz.length();
+        if (size <= 0) throw new IllegalArgumentException("Không đọc được tệp .mtz.");
+        String hash = sha1(mtz);
+        if (progress != null) progress.accept(30, "Đang kiểm tra chủ đề trên máy…");
+        String existing = findImported(size, hash);
+        if (existing != null) return openLocal(existing, progress);
+
+        if (progress != null) progress.accept(50, "Đang nhập chủ đề…");
+        String id = directImport(cacheDir, mtz, sourceName, size, hash, titleOverride);
+        return openLocal(id, progress);
+    }
+
+    // Unpack .mtz straight into ThemeManager's .data store via shell ext_data_rw so import works without INJECT_EVENTS.
+    private static String directImport(File cacheDir, File mtz, String sourceName, long size, String hash,
+                                       String titleOverride) throws Exception {
+        String themeId = UUID.randomUUID().toString();
+        File stage = new File(cacheDir, "stage-" + themeId);
+        File contentRoot = new File(stage, "content");
+        File subMetaRoot = new File(stage, "submeta");
+        File previewDir = new File(stage, "preview/theme/" + themeId);
+        try {
+            if (!new File(contentRoot, "theme").mkdirs() || !subMetaRoot.mkdirs() || !previewDir.mkdirs()) {
+                throw new IOException("Không tạo được thư mục tạm để nhập chủ đề.");
+            }
+            new File(contentRoot, "theme/" + themeId + ".mrc").createNewFile();
+
+            String xml = "";
+            List<String> previewNames = new ArrayList<>();
+            Map<String, SubEntry> subs = new LinkedHashMap<>();
+
+            try (ZipInputStream zip = new ZipInputStream(new FileInputStream(mtz))) {
+                ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    if (entry.isDirectory()) continue;
+                    String name = entry.getName();
+                    if ("description.xml".equals(name)) {
+                        xml = readAll(zip);
+                        continue;
+                    }
+                    if (previewName(name)) {
+                        String base = name.substring(name.lastIndexOf('/') + 1);
+                        if (base.matches("^[A-Za-z0-9._-]+$")) {
+                            writeStream(zip, new File(previewDir, base));
+                            previewNames.add(base);
+                        }
+                        continue;
+                    }
+                    String code = FixRules.mtzResourceCode(name);
+                    if (code.isEmpty()) continue;
+                    String subId = UUID.randomUUID().toString();
+                    File modDir = new File(contentRoot, code);
+                    modDir.mkdirs();
+                    File mrc = new File(modDir, subId + ".mrc");
+                    String modHash = writeStreamAndSha1(zip, mrc);
+                    subs.put(code, new SubEntry(code, subId, mrc.length(), modHash));
+                }
+            }
+
+            if (subs.isEmpty()) throw new IllegalStateException("Gói chủ đề không có nội dung hợp lệ.");
+
+            String title = titleOverride != null ? titleOverride : FixRules.themeTitle(xml);
+            if (title.isEmpty()) title = "Chủ đề Việt hóa";
+            String author = FixRules.themeAuthor(xml);
+            if (author.isEmpty()) author = "Tiện ích ROM";
+            String designer = FixRules.themeDesigner(xml);
+            if (designer.isEmpty()) designer = author;
+            String desc = FixRules.themeViDescription(xml);
+            String version = FixRules.themeVersion(xml);
+            int platform = FixRules.themePlatform(xml);
+            String adapter = FixRules.themeAdapter(xml);
+
+            previewNames.sort((a, b) -> Integer.compare(previewRank(sourceName, a), previewRank(sourceName, b)));
+            JSONArray parentRef = new JSONArray().put(relatedJson(themeId, "theme"));
+            JSONArray subRefs = new JSONArray();
+
+            for (SubEntry sub : subs.values()) {
+                subRefs.put(relatedJson(sub.id, sub.code));
+                File dir = new File(subMetaRoot, sub.code);
+                dir.mkdirs();
+                JSONObject subMeta = baseMeta(sub.id, sub.hash, sub.size, platform, version,
+                        title, author, designer, desc, adapter);
+                subMeta.put("builtInThumbnails", new JSONObject().put("fallback", new JSONArray()));
+                subMeta.put("builtInPreviews", new JSONObject().put("fallback", new JSONArray()));
+                subMeta.put("parentResources", parentRef);
+                subMeta.put("subResources", new JSONArray());
+                writeText(new File(dir, sub.id + ".mrm"), subMeta.toString(2));
+            }
+
+            JSONObject themeMeta = baseMeta(themeId, hash, size, platform, version,
+                    title, author, designer, desc, adapter);
+            JSONArray thumbs = new JSONArray();
+            if (!previewNames.isEmpty()) thumbs.put(previewNames.get(0));
+            JSONArray prevs = new JSONArray(previewNames);
+            themeMeta.put("builtInThumbnails", localeMap(thumbs));
+            themeMeta.put("builtInPreviews", localeMap(prevs));
+            themeMeta.put("parentResources", new JSONArray());
+            themeMeta.put("subResources", subRefs);
+            File themeMrm = new File(stage, themeId + ".mrm");
+            writeText(themeMrm, themeMeta.toString(2));
+
+            String s = "'" + stage.getAbsolutePath() + "'";
+            String cmd = "mkdir -p '" + DATA + "/meta/theme' '" + DATA + "/content/theme' '" + DATA + "/preview/theme'"
+                    + " && cp -r " + s + "/content/. '" + DATA + "/content/'"
+                    + " && cp -r " + s + "/preview/. '" + DATA + "/preview/'"
+                    + " && cp -r " + s + "/submeta/. '" + DATA + "/meta/'"
+                    + " && cp " + s + "/" + themeId + ".mrm '" + META + "/" + themeId + ".mrm'";
+            ShizukuShell.run(cmd);
+            if (!"ok".equals(ShizukuShell.runQuiet("test -s '" + META + "/" + themeId + ".mrm' && echo ok"))) {
+                throw new IOException("Không ghi được chủ đề vào thư mục Chủ đề Xiaomi.");
+            }
+            return themeId;
+        } finally {
+            deleteTree(stage);
+        }
+    }
+
+    private static final class SubEntry {
+        final String code;
+        final String id;
+        final long size;
+        final String hash;
+
+        SubEntry(String code, String id, long size, String hash) {
+            this.code = code;
+            this.id = id;
+            this.size = size;
+            this.hash = hash;
+        }
+    }
+
+    private static JSONObject baseMeta(String id, String hash, long size, int platform, String version,
+                                       String title, String author, String designer, String desc,
+                                       String adapter) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("localId", id);
+        o.put("onlineId", JSONObject.NULL);
+        o.put("assemblyId", JSONObject.NULL);
+        o.put("productId", JSONObject.NULL);
+        o.put("hash", hash);
+        o.put("platform", platform);
+        o.put("size", size);
+        o.put("updatedTime", 0);
+        o.put("version", version);
+        o.put("authors", localeMap(author));
+        o.put("designers", localeMap(designer));
+        o.put("titles", localeMap(title));
+        o.put("descriptions", localeMap(desc));
+        o.put("thumbnails", new JSONArray());
+        o.put("previews", new JSONArray());
+        o.put("extraMeta", new JSONObject());
+        o.put("metaPath", JSONObject.NULL);
+        o.put("contentPath", JSONObject.NULL);
+        o.put("rightsPath", JSONObject.NULL);
+        o.put("price", -1);
+        o.put("themeType", 0);
+        if (adapter != null && !adapter.isEmpty()) o.put("miuiAdapterVersion", adapter);
+        return o;
+    }
+
+    private static JSONObject relatedJson(String id, String code) throws Exception {
+        return new JSONObject()
+                .put("localId", id)
+                .put("resourceCode", code)
+                .put("extraMeta", new JSONObject())
+                .put("metaPath", JSONObject.NULL)
+                .put("contentPath", JSONObject.NULL);
+    }
+
+    private static JSONObject localeMap(Object value) throws Exception {
+        JSONObject m = new JSONObject();
+        for (String loc : LOCALES) m.put(loc, value);
+        return m;
     }
 
     static List<byte[]> previews(Context context, String asset) throws Exception {
@@ -173,74 +373,9 @@ final class ThemeFix {
         return 6;
     }
 
-    private static String stage(Context context, String asset) throws Exception {
-        File dir = context.getExternalCacheDir();
-        if (dir == null) throw new IOException("Không có bộ nhớ tạm để chuẩn bị chủ đề.");
-        File out = File.createTempFile("theme-", ".mtz", dir);
-        String staged = DOWNLOAD + asset;
-        try {
-            try (InputStream theme = context.getAssets().open(asset);
-                 FileOutputStream fos = new FileOutputStream(out)) {
-                byte[] buf = new byte[64 * 1024];
-                int n;
-                while ((n = theme.read(buf)) > 0) fos.write(buf, 0, n);
-            }
-            String source = "'" + out.getAbsolutePath() + "'";
-            ShizukuShell.run("mkdir -p " + DOWNLOAD);
-            // Preserve existing files and reuse the same copy on the next tap.
-            if (sizeOf(staged) >= 0) {
-                if (identical(source, staged)) return staged;
-                String suffix = archiveHash(out.getAbsolutePath()).substring(0, 12);
-                staged = DOWNLOAD + asset.replace(".mtz", "-" + suffix + ".mtz");
-            }
-            ShizukuShell.run("cp -n " + source + " " + staged);
-            if (out.length() == 0 || !identical(source, staged)) throw new IOException("Không chép đủ gói chủ đề vào Download.");
-            return staged;
-        } finally {
-            out.delete();
-        }
-    }
-
-    private static boolean identical(String source, String staged) {
-        return "same".equals(ShizukuShell.runQuiet("cmp -s " + source + " " + staged + " && echo same"));
-    }
-
-    private static String archiveHash(String path) {
-        String hash = ShizukuShell.runQuiet("sha1sum '" + path + "' | cut -d' ' -f1");
-        if (!hash.matches("[a-fA-F0-9]{40}")) throw new IllegalStateException("Không xác định được gói chủ đề.");
-        return hash;
-    }
-
-    private static String importMtz(String path) {
-        long size = sizeOf(path);
-        if (size <= 0) throw new IllegalArgumentException("Không đọc được tệp .mtz.");
-        String hash = archiveHash(path);
-        String existing = findImported(size, hash);
-        if (existing != null) return existing;
-        String file = path.substring(path.lastIndexOf('/') + 1);
-        // An existing theme detail page can otherwise stay on top of the library.
-        ShizukuShell.runQuiet("am start -W --activity-clear-top -n com.android.thememanager/.activity.ThemeTabActivity"
-                + " --es REQUEST_RESOURCE_CODE theme");
-        if (!tapImport()) {
-            swipeDown();
-            sleep(400);
-            if (!tapImport()) throw new IllegalStateException("Không mở được nút nhập chủ đề.");
-        }
-        sleep(500);
-        if (!selectFile(file, path.startsWith(DOWNLOAD))) {
-            throw new IllegalStateException("Không tự chọn được gói chủ đề. Hãy giữ màn hình bật và thử lại.");
-        }
-        for (int i = 0; i < 20; i++) {
-            sleep(1000);
-            String id = findImported(size, hash);
-            if (id != null) return id;
-        }
-        throw new IllegalStateException("Chủ đề Xiaomi chưa xác nhận gói đã nhập. Hãy thử lại.");
-    }
-
     private static List<JSONObject> localThemes() {
         List<JSONObject> themes = new ArrayList<>();
-        for (String file : ShizukuShell.runQuiet("ls " + META).split("\n")) {
+        for (String file : ShizukuShell.runQuiet("ls " + META + " 2>/dev/null").split("\n")) {
             String name = file.trim();
             if (!name.endsWith(".mrm")) continue;
             String id = name.substring(0, name.length() - 4);
@@ -249,7 +384,7 @@ final class ThemeFix {
                 JSONObject meta = new JSONObject(ShizukuShell.runQuiet("cat " + META + "/" + name));
                 if (id.equals(meta.optString("localId"))) themes.add(meta);
             } catch (org.json.JSONException ignored) {
-                // Xiaomi may still be writing this entry during import.
+                // Skip partially written entries.
             }
         }
         return themes;
@@ -264,74 +399,70 @@ final class ThemeFix {
         return null;
     }
 
-    private static boolean tapImport() {
-        String id = "resource-id=\"com.android.thememanager:id/import_btn\"";
-        String nodes = matchingNodes("grep -F 'package=\"com.android.thememanager\"'"
-                + " | grep -F -e '" + id + "' -e '\"Nhập\"' -e '\"Import\"' -e '\"导入\"'");
-        return tap(nodes, id) || tapLabel(nodes, "Nhập") || tapLabel(nodes, "Import") || tapLabel(nodes, "导入");
+    private static File cacheDir(Context context) throws IOException {
+        File dir = context.getExternalCacheDir();
+        if (dir == null) throw new IOException("Không có bộ nhớ tạm để chuẩn bị chủ đề.");
+        return dir;
     }
 
-    private static boolean selectFile(String file, boolean inFolder) {
-        // The picker can reopen at storage root, Download or the last folder.
-        boolean openedDownloads = false;
-        boolean openedFolder = false;
-        for (int i = 0; i < 9; i++) {
-            String nodes = matchingNodes("grep -E 'package=\"(com.android.fileexplorer|com.android.documentsui|com.google.android.documentsui)\"'"
-                    + " | grep -F -e '\"" + file + "\"' -e '\"" + FOLDER + "\"' -e '\"Download\"'"
-                    + " -e '\"Downloads\"' -e '\"Tải xuống\"' -e '\"下载\"'");
-            if (tapLabel(nodes, file)) return true;
-            if (inFolder && !openedFolder && tapLabel(nodes, FOLDER)) {
-                openedFolder = true;
-            } else if (!openedFolder && !openedDownloads && (tapLabel(nodes, "Download")
-                    || tapLabel(nodes, "Downloads") || tapLabel(nodes, "Tải xuống") || tapLabel(nodes, "下载"))) {
-                openedDownloads = true;
-            } else if (i > 0 && i < 8) {
-                String current = ShizukuShell.runQuiet("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -1");
-                if (!current.contains("com.android.fileexplorer/") && !current.contains(".documentsui/")) return false;
-                if (!swipeDown()) return false;
-            }
-            sleep(400);
+    private static String sha1(File file) throws Exception {
+        try (InputStream in = new FileInputStream(file)) {
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            return hex(md.digest());
         }
-        return false;
     }
 
-    private static boolean swipeDown() {
-        String size = ShizukuShell.runQuiet("wm size | tail -1 | awk '{print $NF}'");
-        if (!size.matches("[0-9]{2,5}x[0-9]{2,5}")) return false;
-        int x = Integer.parseInt(size.split("x")[0]) / 2;
-        int h = Integer.parseInt(size.split("x")[1]);
-        ShizukuShell.runQuiet("input swipe " + x + " " + h * 3 / 4 + " " + x + " " + h / 4 + " 300");
-        return true;
+    private static String writeStreamAndSha1(InputStream in, File dest) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-1");
+        try (FileOutputStream out = new FileOutputStream(dest)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                md.update(buf, 0, n);
+                out.write(buf, 0, n);
+            }
+        }
+        return hex(md.digest());
     }
 
-    private static boolean tapLabel(String nodes, String text) {
-        return tap(nodes, "text=\"" + text + "\"") || tap(nodes, "content-desc=\"" + text + "\"");
+    private static void writeStream(InputStream in, File dest) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(dest)) {
+            copy(in, out);
+        }
     }
 
-    private static String matchingNodes(String filter) {
-        // ADB and Shizuku may lack a terminal. Never reuse an earlier screen dump.
-        return ShizukuShell.runQuiet("ui=$(mktemp /data/local/tmp/romfix.XXXXXX) && { "
-                + "uiautomator dump \"$ui\" >/dev/null && tr '>' '\\n' < \"$ui\" | " + filter
-                + "; rm \"$ui\"; }");
+    private static void writeText(File dest, String text) throws IOException {
+        try (FileOutputStream out = new FileOutputStream(dest)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
-    private static boolean tap(String xml, String needle) {
-        int at = xml.indexOf(needle);
-        if (at < 0) return false;
-        int start = xml.lastIndexOf("<node", at);
-        int end = xml.indexOf('\n', at);
-        if (end < 0) end = xml.length();
-        if (start < 0) return false;
-        Matcher m = BOUNDS.matcher(xml.substring(start, end));
-        if (!m.find()) return false;
-        int x = (Integer.parseInt(m.group(1)) + Integer.parseInt(m.group(3))) / 2;
-        int y = (Integer.parseInt(m.group(2)) + Integer.parseInt(m.group(4))) / 2;
-        ShizukuShell.runQuiet("input tap " + x + " " + y);
-        return true;
+    private static void copy(InputStream in, FileOutputStream out) throws IOException {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+
+    private static String hex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) sb.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        return sb.toString();
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        File[] kids = file.listFiles();
+        if (kids != null) {
+            for (File kid : kids) deleteTree(kid);
+        }
+        file.delete();
     }
 
     private static String readAll(InputStream in) throws Exception {
-        return new String(readBytes(in), "UTF-8");
+        return new String(readBytes(in), StandardCharsets.UTF_8);
     }
 
     private static byte[] readBytes(InputStream in) throws Exception {
@@ -340,15 +471,6 @@ final class ThemeFix {
         int n;
         while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         return out.toByteArray();
-    }
-
-    private static long sizeOf(String path) {
-        String out = ShizukuShell.runQuiet("stat -c %s '" + path + "'");
-        try {
-            return Long.parseLong(out.trim());
-        } catch (Exception e) {
-            return -1;
-        }
     }
 
     private static void sleep(long ms) {

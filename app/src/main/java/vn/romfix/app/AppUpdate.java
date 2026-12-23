@@ -53,7 +53,7 @@ final class AppUpdate {
         }, "app-update").start();
     }
 
-    private static String currentVersion(Activity activity) {
+    static String currentVersion(Activity activity) {
         try {
             String name = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
             return name == null ? "" : name.trim();
