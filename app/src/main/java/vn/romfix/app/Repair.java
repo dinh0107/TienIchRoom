@@ -20,7 +20,7 @@ final class Repair {
     static final String KEY_TARGETS = "targets";
     static final String KEY_GUARD = "guard";
     static final String KEY_ISLAND = "island";
-    private static final String KEY_FLOATING = "island_floating";
+    private static final String KEY_ISLAND_APPS = "island_apps";
     private static final String KEY_VI_LOCALE = "vi_locale";
     static final String GMS = "com.google.android.gms";
     static final String GSF = "com.google.android.gsf";
@@ -390,39 +390,44 @@ final class Repair {
         return prefs(context).getBoolean(KEY_ISLAND, false);
     }
 
-    static boolean floatingIsland(Context context) {
-        return prefs(context).getBoolean(KEY_FLOATING, false);
+    // No saved filter keeps all apps enabled, including apps installed later.
+    static Set<String> islandApps(Context context) {
+        return prefs(context).getStringSet(KEY_ISLAND_APPS, null);
     }
 
-    static void setIsland(Context context, boolean on, boolean floating) {
-        prefs(context).edit().putBoolean(KEY_ISLAND, on).putBoolean(KEY_FLOATING, floating).apply();
+    static void setIslandApps(Context context, Set<String> apps) {
+        prefs(context).edit().putStringSet(KEY_ISLAND_APPS, apps).apply();
         NotifyListener.clearIsland(context);
-        if (on) prepareIsland(context.getApplicationContext());
     }
 
-    private static void prepareIsland(Context context) {
-        if (!ShizukuShell.ready()) return;
+    static void setIsland(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_ISLAND, on).apply();
+        NotifyListener.clearIsland(context);
+    }
+
+    static void prepareIsland(Context context) {
+        if (!islandOn(context) || !ShizukuShell.ready()) return;
         String self = context.getPackageName();
-        new Thread(() -> {
-            ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + self);
-            ShizukuShell.runQuiet("cmd deviceidle whitelist +" + self);
-            ShizukuShell.runQuiet("am set-standby-bucket " + self + " active");
-            ShizukuShell.runQuiet("cmd appops set " + self + " RUN_IN_BACKGROUND allow");
-            ShizukuShell.runQuiet("cmd appops set " + self + " RUN_ANY_IN_BACKGROUND allow");
-            if (IslandNotify.supported(context)) {
-                ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
+        ShizukuShell.runQuiet("dumpsys deviceidle whitelist +" + self);
+        ShizukuShell.runQuiet("cmd deviceidle whitelist +" + self);
+        ShizukuShell.runQuiet("am set-standby-bucket " + self + " active");
+        ShizukuShell.runQuiet("cmd appops set " + self + " RUN_IN_BACKGROUND allow");
+        ShizukuShell.runQuiet("cmd appops set " + self + " RUN_ANY_IN_BACKGROUND allow");
+        if (IslandNotify.supported(context)) {
+            ShizukuShell.runQuiet("cmd appops set " + self + " POST_PROMOTED_NOTIFICATIONS allow");
+        }
+        if ("xiaomi".equals(oem())) {
+            String raw = ShizukuShell.runQuiet("settings get system MILLET_NO_RESTRICT_APP");
+            String millet = sanitizePkgList(raw, ",");
+            String next = FixRules.appendUnique(millet, self, ",");
+            // A failed or partial read must never replace other apps' exemptions.
+            if (("null".equals(raw) || (!raw.isEmpty() && raw.equals(millet))) && !next.equals(millet)) {
+                ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + next + "'");
             }
-            if ("xiaomi".equals(oem())) {
-                String millet = sanitizePkgList(setting("system", "MILLET_NO_RESTRICT_APP"), ",");
-                String next = FixRules.appendUnique(millet, self, ",");
-                if (!next.equals(millet)) {
-                    ShizukuShell.runQuiet("settings put system MILLET_NO_RESTRICT_APP '" + next + "'");
-                }
-                ShizukuShell.runQuiet("dumpsys greezer LM add " + self);
-                ShizukuShell.runQuiet("cmd appops set " + self + " 10008 allow");
-                ShizukuShell.runQuiet("cmd appops set " + self + " 10053 allow");
-            }
-        }, "island-prep").start();
+            ShizukuShell.runQuiet("dumpsys greezer LM add " + self);
+            ShizukuShell.runQuiet("cmd appops set " + self + " 10008 allow");
+            ShizukuShell.runQuiet("cmd appops set " + self + " 10053 allow");
+        }
     }
 
     static List<String> userTargets(Context context) {

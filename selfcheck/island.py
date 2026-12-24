@@ -1,4 +1,4 @@
-"""Run on an unlocked Vietnamese test emulator with swipe lock, island on and guard channel muted."""
+"""Use a disposable emulator with swipe lock, Android 16+ or Focus protocol 3, all apps selected and guard muted."""
 import subprocess
 import sys
 import time
@@ -23,7 +23,8 @@ def island_count():
     notes = shell("cmd notification list")
     native = notes.count("|vn.romfix.app|9|")
     floating = shell("dumpsys window windows").count(" u0 Đảo thông báo}:")
-    return notes, native + floating
+    assert not floating, "Unexpected custom island overlay"
+    return notes, native
 
 
 def expect(stage, visible, tag="island-test", expect_original=True):
@@ -37,6 +38,10 @@ def expect(stage, visible, tag="island-test", expect_original=True):
 
 if not serial.startswith("emulator-") or shell("getprop ro.kernel.qemu").strip() != "1":
     raise SystemExit("Requires a disposable emulator")
+if int(shell("getprop ro.build.version.sdk")) < 36:
+    focus = shell("settings get system notification_focus_protocol").strip()
+    if not focus.isdigit() or int(focus) < 3:
+        raise SystemExit("Requires Android 16+ or Focus protocol 3")
 
 try:
     # TC01 & TC06: unlocked screen shows island and guard channel stays muted
@@ -73,7 +78,8 @@ try:
     expect("TC08 same-id update", True, tag="island-b3")
 
     # TC09: canceling active notification hides island
-    shell("cmd notification cancel island-b3 2020 2>/dev/null || cmd notification cancel_all")
+    key = next(k for k in shell("cmd notification list").splitlines() if "|com.android.shell|2020|island-b3|" in k)
+    shell(f"cmd notification snooze --for 60000 '{key}'")
     expect("TC09 cancel", False, expect_original=False)
 
     # TC10: notification while screen is off does not replay when woken & unlocked
@@ -83,9 +89,21 @@ try:
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
     expect("TC10 no replay after wake+unlock", False, tag="island-off")
 
-    # TC11: new notification after unlock works normally
-    shell("cmd notification post -t Demo island-final Normal")
-    expect("TC11 normal after unlock", True, tag="island-final")
+    # TC11: receive a fresh notification in the background with developer options off.
+    shell("input keyevent KEYCODE_HOME")
+    developer = shell("settings get global development_settings_enabled").strip()
+    assert developer in ("0", "1", "null")
+    try:
+        shell("settings put global development_settings_enabled 0")
+        time.sleep(1)
+        assert shell("settings get global development_settings_enabled").strip() == "0"
+        shell("cmd notification post -t Demo island-final Normal")
+        expect("TC11 developer options off", True, tag="island-final")
+    finally:
+        if developer == "null":
+            shell("settings delete global development_settings_enabled")
+        else:
+            shell(f"settings put global development_settings_enabled {developer}")
 finally:
     # TC12: always restore emulator to awake + unlocked state
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")

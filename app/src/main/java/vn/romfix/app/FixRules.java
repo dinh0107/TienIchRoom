@@ -1,5 +1,6 @@
 package vn.romfix.app;
 
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -158,9 +159,10 @@ final class FixRules {
         return (int) value;
     }
 
-    static boolean mirrorApp(String pkg, String self, int flags, String tag) {
+    static boolean mirrorApp(String pkg, String self, int flags, Set<String> selected) {
         if (pkg == null || pkg.isEmpty() || pkg.equals(self)) return false;
         if ("android".equals(pkg) || "com.android.systemui".equals(pkg)) return false;
+        if (selected != null && !selected.contains(pkg)) return false;
         // Skip ongoing/foreground/no-clear system services and group summaries.
         return (flags & (0x2 | 0x20 | 0x40 | 0x200)) == 0;
     }
@@ -186,10 +188,10 @@ final class FixRules {
                 + ",\"ticker\":\"" + chip + "\","
                 + "\"param_island\":{\"islandProperty\":1,\"islandTimeout\":" + (durationMs + 999) / 1000
                 + ",\"bigIslandArea\":{\"imageTextInfoLeft\":{\"type\":1,\"picInfo\":{\"type\":1,\"pic\":\"miui.focus.pic_app\"},"
-                + "\"textInfo\":{\"title\":\"" + chip + "\",\"content\":\"\",\"useHighLight\":false}},"
-                + "\"picInfo\":{\"type\":1,\"pic\":\"miui.focus.pic_app\"}},"
+                + "\"textInfo\":{\"title\":\"" + chip + "\",\"content\":\"\",\"useHighLight\":false}}},"
                 + "\"smallIslandArea\":{\"picInfo\":{\"type\":1,\"pic\":\"miui.focus.pic_app\"}}},"
-                + "\"baseInfo\":{\"title\":\"" + safeTitle + "\",\"content\":\"" + safeText + "\",\"type\":2}}}";
+                + "\"iconTextInfo\":{\"title\":\"" + safeTitle + "\",\"content\":\"" + safeText + "\","
+                + "\"animIconInfo\":{\"type\":0,\"src\":\"miui.focus.pic_app\"}}}}";
     }
 
     static String islandChip(String title, String appLabel) {

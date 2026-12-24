@@ -31,7 +31,7 @@ public class GuardService extends Service {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Runnable tick = this::check;
     private final Runnable localChanged = () -> {
-        if (!LocalAdb.connecting() && LocalAdb.ready() && enabled(this)) scheduleCheck();
+        if (!LocalAdb.connecting() && (LocalAdb.ready() || !enabled(this))) scheduleCheck();
     };
     private final Runnable listenerChanged = () -> {
         if (!enabled(this)) scheduleCheck();
@@ -47,6 +47,7 @@ public class GuardService extends Service {
             handler.postDelayed(tick, 800);
         }
     };
+    private boolean islandPrepared;
     private boolean busy;
     private boolean pending;
     private boolean destroyed;
@@ -134,6 +135,11 @@ public class GuardService extends Service {
             return;
         }
         NotifyListener.ensureConnected(this);
+        // Pairing can finish after the island was enabled, even with the activity closed.
+        boolean prepare = Repair.islandOn(this) && ShizukuShell.ready()
+                && !"0".equals(ToolAccess.developerSetting(this));
+        if (prepare && !islandPrepared) worker.execute(() -> Repair.prepareIsland(this));
+        islandPrepared = prepare;
         if (busy) {
             pending = true;
             return;

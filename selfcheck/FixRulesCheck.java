@@ -90,7 +90,9 @@ public class FixRulesCheck {
         check(!island.contains("\"aodTitle\""), "no mirrored message on always-on display");
         String compact = FixRules.islandParam("Nguyễn Văn An", "Alo bạn ơi", "Zalo", FixRules.ISLAND_MS);
         check(compact.contains("\"textInfo\":{\"title\":\"Zalo\",\"content\":\"\""), "compact single-line Spotify-style chip");
-        check(compact.contains("\"baseInfo\":{\"title\":\"Nguyễn Văn An\",\"content\":\"Alo bạn ơi\""), "expanded card keeps full text");
+        check(compact.contains("\"iconTextInfo\":{\"title\":\"Nguyễn Văn An\",\"content\":\"Alo bạn ơi\""), "expanded card keeps full text");
+        check(compact.endsWith("\"animIconInfo\":{\"type\":0,\"src\":\"miui.focus.pic_app\"}}}}"),
+                "expanded card has one leading app icon and no trailing picture");
         check(island.contains("Đang \\\"giữ\\\""), "island text is escaped");
         check(island.contains("\"islandFirstFloat\":false"), "first show stays on the island");
         check(island.contains("\"enableFloat\":false"), "updates do not open the bubble");
@@ -102,14 +104,18 @@ public class FixRulesCheck {
         String self = "vn.romfix.app";
         check(FixRules.mirrorApp("org.telegram.messenger", self, 0x10, null), "chat notice");
         check(FixRules.mirrorApp("com.example.calendar", self, 0, null), "app outside guard list");
-        check(!FixRules.mirrorApp("android", self, 0, "system"), "skip Android system notice");
+        var selected = java.util.Set.of("com.zing.zalo");
+        check(FixRules.mirrorApp("com.zing.zalo", self, 0, selected), "selected app");
+        check(!FixRules.mirrorApp("com.facebook.katana", self, 0, selected), "unselected app");
+        check(!FixRules.mirrorApp("com.zing.zalo", self, 0, java.util.Set.of()), "empty selection");
+        check(!FixRules.mirrorApp("com.zing.zalo", self, 0x200, selected), "selected app still skips summaries");
+        check(!FixRules.mirrorApp("android", self, 0, null), "skip Android system notice");
         check(!FixRules.mirrorApp("com.android.systemui", self, 0, null), "skip SystemUI notice");
         check(!FixRules.mirrorApp("com.example.music", self, 0x40, null), "skip foreground service");
         check(!FixRules.mirrorApp("com.example.download", self, 2, null), "skip ongoing event");
         check(!FixRules.mirrorApp("com.milink.service", self, 0x20, null), "skip no-clear service");
         check(!FixRules.mirrorApp(self, self, 0, null), "never mirror the island itself");
-        check(!FixRules.mirrorApp("android", self, 2,
-                "com.android.server.wm.AlertWindowNotification - " + self), "avoid overlay feedback");
+        check(!FixRules.mirrorApp("android", self, 2, java.util.Set.of("android")), "avoid overlay feedback");
         check(!FixRules.mirrorApp("org.telegram.messenger", self, 0x200, null), "skip group duplicates");
 
         check(FixRules.isNewerVersion("1.1", "v1.2"), "newer minor version");

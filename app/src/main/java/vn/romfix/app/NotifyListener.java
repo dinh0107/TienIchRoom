@@ -45,7 +45,6 @@ public class NotifyListener extends NotificationListenerService {
             if (live == NotifyListener.this) clearIsland(context);
         }
     };
-    private FloatingIsland floating;
     private StatusBarNotification shown;
     private int contentHash;
 
@@ -96,7 +95,6 @@ public class NotifyListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         live = this;
-        if (floating == null) floating = new FloatingIsland(this);
         if (Repair.islandOn(this)) restoreRecent();
         for (Runnable callback : stateListeners) callback.run();
     }
@@ -127,7 +125,6 @@ public class NotifyListener extends NotificationListenerService {
         handler.removeCallbacks(expire);
         handler.removeCallbacks(checkOpenApp);
         shown = null;
-        if (floating != null) floating.hide();
         IslandNotify.cancel(this);
     }
 
@@ -159,10 +156,7 @@ public class NotifyListener extends NotificationListenerService {
     }
 
     private boolean display(String pkg, String title, String text, PendingIntent tap, long durationMs) {
-        if (!screenAvailable()) return false;
-        return Repair.floatingIsland(this)
-                ? floating.show(pkg, title, text, tap, durationMs)
-                : IslandNotify.show(this, pkg, title, text, tap, durationMs);
+        return screenAvailable() && IslandNotify.show(this, pkg, title, text, tap, durationMs);
     }
 
     // Restore only the newest arrival from the last five seconds after a process restart.
@@ -187,7 +181,7 @@ public class NotifyListener extends NotificationListenerService {
         if (sbn == null) return false;
         Notification source = sbn.getNotification();
         if (source == null || source.visibility == Notification.VISIBILITY_SECRET) return false;
-        if (!FixRules.mirrorApp(sbn.getPackageName(), getPackageName(), source.flags, sbn.getTag())) return false;
+        if (!FixRules.mirrorApp(sbn.getPackageName(), getPackageName(), source.flags, Repair.islandApps(this))) return false;
         Bundle extras = source.extras == null ? Bundle.EMPTY : source.extras;
         if (extras.containsKey("miui.focus.param")) return false; // Already has its own native HyperIsland.
         RankingMap map = getCurrentRanking();

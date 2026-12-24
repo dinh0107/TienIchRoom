@@ -24,7 +24,7 @@ final class IslandNotify {
         return focusSupported(context);
     }
 
-    private static boolean focusSupported(Context context) {
+    static boolean focusSupported(Context context) {
         if (Build.VERSION.SDK_INT < 26) return false;
         try {
             return Settings.System.getInt(context.getContentResolver(), "notification_focus_protocol", 0) >= 3;
@@ -75,13 +75,12 @@ final class IslandNotify {
             tap = PendingIntent.getActivity(
                     context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         }
-        Icon logo = AppIcons.notificationLogo(context, pkg);
+        Icon logo = AppIcons.notificationLogo(context, pkg, true);
         String chip = FixRules.islandChip(title, AppIcons.label(context, pkg));
         Notification.Builder builder = new Notification.Builder(context, CHANNEL)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setSmallIcon(logo)
-                .setLargeIcon(logo)
                 .setContentIntent(tap)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setOngoing(true)
@@ -102,14 +101,14 @@ final class IslandNotify {
         if (focusSupported(context)) {
             notification.extras.putString("miui.focus.param", FixRules.islandParam(title, text, chip, durationMs));
             Bundle pics = new Bundle();
-            pics.putParcelable("miui.focus.pic_app", logo);
+            pics.putParcelable("miui.focus.pic_app", AppIcons.notificationLogo(context, pkg, false));
             notification.extras.putBundle("miui.focus.pics", pics);
         }
         return notification;
     }
 
     static boolean show(Context context, String pkg, String title, String text, PendingIntent tap, long durationMs) {
-        if (Build.VERSION.SDK_INT < 26 || !supported(context) || !channelEnabled(context)) return false;
+        if (!supported(context) || !channelEnabled(context)) return false;
         if ((title == null || title.isEmpty()) && (text == null || text.isEmpty())) return false;
         if (title == null || title.isEmpty()) title = text;
         if (text == null) text = "";

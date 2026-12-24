@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
             holder[0] = DetailDialog.confirm(
                     this,
                     "Tắt tùy chọn nhà phát triển?",
-                    "Bạn sẽ cần bật lại tùy chọn này trước khi sử dụng các công cụ.",
+                    "Đảo thông báo vẫn hoạt động khi đóng ứng dụng. Bạn cần bật lại tùy chọn này để đồng bộ thông báo nổi hoặc chạy công cụ giữ nền.",
                     "Hủy",
                     "Tắt",
                     ok -> {
