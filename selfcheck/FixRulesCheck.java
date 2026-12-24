@@ -77,9 +77,11 @@ public class FixRulesCheck {
         check(FixRules.parseLong("nope") == -1, "bad cycle count");
         eq(FixRules.shortText("Đang giữ thông báo nền"), "Đang gi…", "island chip stays short");
         eq(FixRules.shortText("Alo  \n  bạn"), "Alo bạn", "collapse whitespace in island chip");
-        eq(FixRules.islandChip("Lan", "Messenger"), "Lan", "short sender stays intact");
-        eq(FixRules.islandChip("Nguyễn Văn An", "Zalo"), "Zalo", "long title falls back to compact app name");
+        eq(FixRules.islandChip("Lan", "Zalo"), "Zalo", "compact chip shows app name instead of sender");
+        eq(FixRules.islandChip("Lan", "Messenger"), "Messeng…", "long app name trims cleanly");
+        eq(FixRules.islandChip("Nguyễn Văn An", "Zalo"), "Zalo", "long title shows app name");
         eq(FixRules.islandChip("Biến động số dư", "MB Bank"), "MB Bank", "compact app name stays intact");
+        eq(FixRules.islandChip("Thử đảo", ""), "Thử đảo", "empty app name falls back to title");
         String island = FixRules.islandParam("Thông báo thử", "Đang \"giữ\"", FixRules.ISLAND_MS);
         check(FixRules.islandRemaining(1000, 3000) == 3000, "only the remaining time after reconnect");
         check(FixRules.islandRemaining(1000, 6000) == 0, "expired notification");

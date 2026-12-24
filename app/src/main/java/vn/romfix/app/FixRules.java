@@ -195,11 +195,8 @@ final class FixRules {
     }
 
     static String islandChip(String title, String appLabel) {
-        String cleanTitle = shortText(title);
-        if (!cleanTitle.isEmpty() && !cleanTitle.endsWith("…")) return cleanTitle;
         String cleanApp = shortText(appLabel);
-        if (!cleanApp.isEmpty() && !cleanApp.endsWith("…")) return cleanApp;
-        return cleanTitle.isEmpty() ? cleanApp : cleanTitle;
+        return cleanApp.isEmpty() ? shortText(title) : cleanApp;
     }
 
     static String shortText(String text) {
